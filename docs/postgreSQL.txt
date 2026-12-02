@@ -1,0 +1,14 @@
+-- Reset any unfinished SQL command
+\r
+
+-- Show your current database and user
+SELECT current_database(), current_user;
+
+-- Show all database roles
+\du
+
+-- List all databases
+\l
+
+-- List all tables
+\dt

@@ -1,6 +1,9 @@
 Start your database:
 docker compose up -d	
 
+Connect:
+docker compose exec postgres psql -U feove -d sendix_db
+
 Show project containers:
 docker compose ps	
 

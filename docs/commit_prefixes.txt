@@ -1,6 +1,6 @@
 Common Git commit prefixes
 
-Prefix	Meaning	When to use it
+misc:   Miscellaneous Changes that do not fit another category (custom prefix)
 
 feat:	Feature	Adding new functionality
 
