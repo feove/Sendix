@@ -1,0 +1,20 @@
+Start your database:
+docker compose up -d	
+
+Show project containers:
+docker compose ps	
+
+Read PostgreSQL logs:
+docker compose logs postgres	
+
+Stop the container:
+docker compose stop	
+
+Restart stopped containers:
+docker compose start	
+
+Remove containers and project network:
+docker compose down	
+
+List Docker volumes:
+docker volume ls	

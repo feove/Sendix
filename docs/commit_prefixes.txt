@@ -1,0 +1,25 @@
+Common Git commit prefixes
+
+Prefix	Meaning	When to use it
+
+feat:	Feature	Adding new functionality
+
+fix:	Bug fix	Correcting something that doesn't work
+
+docs:	Documentation	Editing README, PLAN, LOGBOOK, etc.
+
+refactor:	Refactoring	Improving code structure without changing behavior
+
+perf:	Performance	Making existing code faster or more efficient
+
+test:	Tests	Adding or modifying automated tests
+
+build:	Build system	Changing dependencies, Maven, Gradle, etc.
+
+ci:	Continuous Integration	Changing GitHub Actions or CI/CD pipelines
+
+chore:	Maintenance	Repository upkeep that doesn't fit other types
+
+style:	Code formatting	Whitespace, indentation, formatting without changing behavior
+
+revert:	Revert	Reverting an earlier commit

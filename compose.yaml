@@ -1,13 +1,13 @@
 services:
   postgres:
     image: postgres:17
-    container_name: filebridge-postgres
+    container_name: sendix-postgres
     restart: unless-stopped
 
     environment:
-      POSTGRES_USER: filebridge
-      POSTGRES_PASSWORD: dev_password
-      POSTGRES_DB: filebridge_db
+      POSTGRES_USER: feove
+      POSTGRES_PASSWORD: ordi
+      POSTGRES_DB: sendix_db
 
     ports:
       - "127.0.0.1:5432:5432"
