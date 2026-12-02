@@ -1,0 +1,22 @@
+# Environment variables / secrets
+.env
+.env.*
+!.env.example
+
+# Local database and file storage
+postgres_data/
+storage/
+*.sql.gz
+*.dump
+
+# Java / Maven / Gradle
+target/
+build/
+.gradle/
+
+# IDE
+.idea/
+.vscode/
+
+# Logs
+*.log
