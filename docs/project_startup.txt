@@ -1,0 +1,10 @@
+
+# 1. Load environment variables
+source scripts/env.sh
+
+# 2. Start PostgreSQL
+docker compose up -d
+
+# 3. Start Spring Boot
+cd backend
+./mvnw spring-boot:run
