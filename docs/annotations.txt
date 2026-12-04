@@ -1,0 +1,13 @@
+Annotation	Purpose
+@RestController	Declare a REST API controller
+@GetMapping	Retrieve information
+@PostMapping	Create or submit information
+@PutMapping	Replace an existing resource
+@PatchMapping	Partially update a resource
+@DeleteMapping	Delete a resource
+@RequestMapping	Define a shared route prefix or request mapping
+@PathVariable	Read a variable from a URL path
+@RequestParam	Read a query parameter
+@RequestBody	Read the body of an HTTP request
+@Service	Identify a class containing application/business logic
+@Repository	Identify a database-access component
