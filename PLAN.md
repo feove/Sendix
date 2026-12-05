@@ -1,92 +1,131 @@
-# FileBridge — Development Plan
+# Sendix — Development Plan
 
-## Project goal
+Last updated: 2026-12-05
 
-Build a web-first, self-hostable service that lets an authenticated user send small text files between their registered browser clients over the Internet. Each registered client has a private inbox. Native mobile/desktop applications and QR-based features may come later.
+## Goal
 
-## Technology choices
+Build a simple, anonymous, browser-based service for transferring text and small files between two devices over the Internet, even when they are on different networks. No account or permanent device registration is required.
 
-- **Backend:** Java + Spring Boot
-- **Frontend:** React + TypeScript (planned)
+## User workflow
+
+1. Open Sendix and choose **SEND** or **RECEIVE**.
+2. **SEND:** compose an editable text entry (such as a long URL) and optionally attach small files (PDF, PNG, TXT, etc.). Review the package before sending.
+3. Select **Finish and Send** to start a temporary pairing session and display a short hexadecimal code, rotating every 60 seconds until claimed.
+4. **RECEIVE:** enter the displayed code from another browser/device.
+5. Both screens show a confirmation prompt with available, approximate browser/OS information and a package summary (counts/types; no file contents exposed yet).
+6. Both parties press **CONFIRM**. Only then does the sender upload the package to the server.
+7. The receiver sees the package in a temporary inbox, can read/copy its text and download attachments.
+8. The server deletes uploaded data after an expiration period (initial default: 24 hours). The session and metadata also expire.
+
+### Pairing and privacy rules
+
+- A pairing has exactly one sender session and at most one receiver session.
+- Sender and receiver must have distinct anonymous session credentials; a sender cannot claim their own code as receiver.
+- A valid code only requests pairing. It is **not** a download credential.
+- When a receiver claims a code, invalidate that code for further claims and stop rotating; give the pair a separate confirmation deadline (initial target: 3 minutes).
+- Record two confirmations independently. Transfer proceeds only after both are confirmed.
+- Server issues cryptographically random session credentials in secure HttpOnly cookies; use HTTPS in deployment. Protect state-changing requests against CSRF.
+- Code lookup must be rate-limited, with limits on wrong guesses, attempts per IP/session, active sessions, and concurrent transfers.
+- **Two hexadecimal characters (`D2`) are allowed only in a local learning prototype.** A public service must use a configurable longer code (initial production target: 8 hexadecimal characters) even with few users; rotation alone does not fix guessing risk.
+- A browser cannot normally reveal its MAC address. Display approximate browser/OS information and optionally coarse IP-based location, explicitly labeled as approximate; do not expose IP addresses by default.
+- Limit file types and sizes, store files privately outside static resources, use generated storage keys, and require receiver-session authorization for each download.
+
+## Technology
+
+- **Backend:** Java 21 source/target, Spring Boot 4.2, Spring Web MVC
 - **Database:** PostgreSQL 17 in Docker Compose
-- **Persistence:** Spring Data JPA / Hibernate (planned)
-- **Schema migrations:** Flyway (planned)
-- **Authentication:** Spring Security with a maintained authentication solution (planned)
-- **Storage:** Private local file storage for MVP; object storage later if needed
-- **Development environment:** Arch Linux / Hyprland, Docker Compose
+- **Persistence:** Spring Data JPA / Hibernate
+- **Migrations:** Flyway
+- **Frontend:** responsive web interface (framework to be decided; React + TypeScript is an option)
+- **Realtime:** simple HTTP polling first; WebSockets optional later
+- **Files:** temporary private local storage in MVP; object storage later if useful
+- **Local environment:** Bash environment loader and Docker Compose
 
-## MVP scope
+## Data model (planned, not implemented)
 
-- User registration/login and secure sessions
-- Register and name a browser client (e.g. "Laptop Firefox", "Phone Chrome")
-- List and revoke registered clients
-- Upload small `.txt` files subject to configured limits
-- Select a destination client belonging to the same account
-- List and download files only from the destination client's authorized inbox
-- Delete/expire transfers and their stored file data
-- Basic responsive UI for desktop and mobile browsers
+- `anonymous_sessions`: random ID, hashed/otherwise protected session credential reference, created/last-seen/expiration timestamps, revocation state.
+- `transfers`: sender session, optional receiver session, temporary pairing-code reference and expiry, transfer state, both confirmations, creation and expiration timestamps.
+- `transfer_items`: transfer ID, kind (`TEXT` or `FILE`), display name, declared/detected media type, size, private storage key or text content, creation timestamp.
 
-**Identity rule:** A registered browser installation is not necessarily a physical device. Each client gets a server-side record and a revocable credential. Never authorize inbox access solely from a client-supplied device ID.
+Use a server-enforced state machine such as `WAITING_FOR_RECEIVER` → `WAITING_FOR_CONFIRMATION` → `TRANSFERRING` → `AVAILABLE`; also support `CANCELLED`, `FAILED`, and `EXPIRED`.
 
-## Milestones
+Do not put actual upload bytes inside PostgreSQL. Text can be stored in an appropriately bounded data field, and binary attachments in private server storage. Drafts stay in the sender's browser until mutual confirmation. If a sender closes the page before uploading, the unsent draft may be lost in the MVP.
 
-### 1. Database setup
-- [x] Create the `filebridge` project directory
-- [x] Create `compose.yaml` for PostgreSQL 17
-- [x] Run `docker compose up -d`
-- [x] Connect to `filebridge_db` using `psql`
-- [x] Confirm no application tables exist yet (`\dt`)
-- [ ] Add `.env.example`, move local credentials out of Compose, and ignore `.env`
-- [ ] Add a suitable `.gitignore`
+## Implementation roadmap
 
-### 2. Spring Boot backend
-- [ ] Generate a Java Spring Boot project
-- [ ] Add Spring Web, Spring Data JPA, PostgreSQL Driver, Flyway, Validation, and Security dependencies
-- [ ] Configure local database connectivity
-- [ ] Add a health endpoint and verify startup
+### Phase 0 — Existing foundation
 
-### 3. Database schema and migrations
-- [ ] Create first Flyway migration for users and authentication-related tables
-- [ ] Add `devices` and `transfers` schema with appropriate ownership constraints
-- [ ] Map entities and write Spring Data JPA repositories
-- [ ] Add optional development-only seed data (no real credentials)
+- [x] Initialize `sendix` Git repository and project documentation.
+- [x] Add PostgreSQL 17 `compose.yaml`, persistent development volume and `.env`-based configuration.
+- [x] Confirm `sendix_db` and PostgreSQL role are accessible with `psql`.
+- [x] Generate the Spring Boot/Maven application.
+- [x] Configure JDBC connection, JPA and Flyway; verify Spring Boot starts and connects to PostgreSQL.
+- [x] Add and test a basic HTTP controller and `@RequestParam` example.
+- [x] Create an educational `User` JPA entity and Flyway `V1` migration for `users`.
+- [x] Add environment setup/checking scripts and startup documentation.
 
-### 4. Authentication and client registration
-- [ ] Implement account registration and login
-- [ ] Add secure sessions, logout, and basic request protection
-- [ ] Register browser clients with server-backed credentials
-- [ ] Name, list, and revoke clients
-- [ ] Enforce user ownership for all client operations
+### Phase 1 — Adapt the backend data model (NEXT)
 
-### 5. File transfer API
-- [ ] Implement small `.txt` uploads with file-size and content validation
-- [ ] Store uploaded files outside the public web directory
-- [ ] Record sender, receiver, filename, storage key, status, and timestamps
-- [ ] Implement inbox listing and authorized download
-- [ ] Implement deletion and expiration cleanup
-- [ ] Test cross-device authorization and access denial
+- [ ] Remove the educational `User.java` mapping after confirming that no code depends on it.
+- [ ] Add a **new** Flyway `V2` migration to retire the old `users` table and introduce the anonymous-session/transfer schema. Do not edit an applied `V1` migration.
+- [ ] Create JPA entities and repositories matching the new schema.
+- [ ] Test that migrations apply on the current database and a fresh empty database.
 
-### 6. Web interface
-- [ ] Login/register pages
-- [ ] Device registration and device selection
-- [ ] Upload form and transfer progress
-- [ ] Inbox with download and delete actions
-- [ ] Responsive layout for phone and desktop browsers
+### Phase 2 — Anonymous sessions and pairing
 
-### 7. Deployment and future features
-- [ ] Configure HTTPS and production secrets
-- [ ] Backups, upload limits, and operational monitoring
-- [ ] QR-based browser-client pairing
-- [ ] QR transfer for very short text messages
-- [ ] Native mobile clients and optional object storage
+- [ ] Issue an anonymous session cookie on first use; implement session expiry and revoke behavior.
+- [ ] Create a transfer for a sender session; generate a random pairing code and expiration time.
+- [ ] Implement code rotation and invalidation; reserve a claimed code atomically for one receiver.
+- [ ] Restrict receiver claims to RECEIVE mode, distinct from the sender session.
+- [ ] Implement sender/receiver status endpoints for polling and pairing timeout.
+- [ ] Add rate limits and security tests for guessing, replay and concurrent claims.
 
-## Development conventions
+### Phase 3 — Confirmation and text transfer
 
-- Commit infrastructure definitions, migrations, and **fake** development seed data.
-- Never commit `.env`, passwords, access tokens, real files, PostgreSQL data directories, or production dumps.
-- Use database migrations as the versioned source of truth for the schema.
-- Record meaningful changes and commands in `LOGBOOK.md`.
+- [ ] Return safe, approximate peer information and package summary for confirmation.
+- [ ] Record confirmation from sender and receiver separately; support cancel/timeout.
+- [ ] Accept text content after both confirmations; enforce limits and authorization.
+- [ ] Expose a receiver-only inbox API and text retrieval/copy flow.
+- [ ] Add integration tests for unauthorized access and invalid state transitions.
 
-## Next action
+### Phase 4 — Small attachments and retention
 
-Externalize the development database credentials into `.env` / `.env.example`, add `.gitignore`, then generate the Spring Boot backend and configure its PostgreSQL connection.
+- [ ] Support validated TXT/PDF/PNG and other allowed file types; define small per-file and per-package limits.
+- [ ] Implement private file storage, safe filenames/storage keys and authorized downloads.
+- [ ] Enforce aggregate package limits and upload completion states.
+- [ ] Add scheduled deletion (default 24 hours after availability), cleanup for abandoned sessions and file-metadata consistency.
+
+### Phase 5 — Browser interface
+
+- [ ] Build responsive SEND/RECEIVE landing page.
+- [ ] Build editable text/package composer and attachment list.
+- [ ] Show rotating hex code with countdown.
+- [ ] Build code entry, peer confirmation, polling and error/timeout states.
+- [ ] Build temporary receiver inbox with copy/download controls.
+- [ ] Test desktop-to-phone and phone-to-desktop across different networks.
+
+### Phase 6 — Before public deployment
+
+- [ ] Use HTTPS, secure cookies, CSRF protection, CORS rules and production secrets.
+- [ ] Require a stronger pairing code (target: 8 hex characters) and enforce rate limiting.
+- [ ] Review anonymous abuse risks, file limits, storage quotas and cleanup reliability.
+- [ ] Document deployment, logging, retention and user-facing privacy information.
+
+## Deliberately postponed
+
+- Permanent accounts, contact lists and device registration
+- Native Android/iOS/desktop applications
+- Direct peer-to-peer connections
+- WebSockets (polling first)
+- QR pairing, optional after the core flow works
+- End-to-end encryption and object storage
+
+## Repository conventions
+
+- Commit `compose.yaml`, `pom.xml`, SQL migrations, safe configuration examples, source code and documentation.
+- Never commit `.env`, passwords, uploaded files, real database data or production dumps.
+- Keep `LOGBOOK.md` chronological. Use Conventional Commits, and keep experiments separate from product milestones.
+
+## Immediate next step
+
+Review the revised architecture and implement **Phase 1, one piece at a time**: retire the tutorial `User` mapping, plan the transfer/session tables, then write `V2` and the matching JPA entities. No frontend or authentication framework yet.
