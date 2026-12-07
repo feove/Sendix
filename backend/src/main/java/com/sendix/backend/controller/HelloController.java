@@ -7,11 +7,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HelloController {
 
-    @GetMapping("/")
-    public String main() {
-        return "ROOT";
-    }
-
     @GetMapping("/api/hello")
     public String hello(
             @RequestParam(defaultValue = "World") String name) {

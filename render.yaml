@@ -1,0 +1,40 @@
+# Render Blueprint for a SINGLE free Docker web service.
+# Deployment must wait for a public security review (pairing codes and throttling).
+# Never put database passwords or R2 API keys into this tracked file.
+services:
+  - type: web
+    name: sendix
+    runtime: docker
+    plan: free
+    region: frankfurt
+    repo: https://github.com/feove/Sendix
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
+    healthCheckPath: /
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: DB_URL
+        value: jdbc:postgresql://ep-weathered-scene-bj1vsm4n.c-3.eu-west-2.aws.neon.tech:5432/neondb?sslmode=require
+      - key: DB_USER
+        value: neondb_owner
+      - key: DB_PASSWORD
+        sync: false
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SENDIX_STORAGE_MODE
+        value: r2
+      - key: SENDIX_CODE_LENGTH
+        value: "8"
+      - key: R2_BUCKET
+        value: sendix-uploads
+      - key: R2_ENDPOINT
+        value: https://4f46adb6c028c2b11160ea2d7ae2b2dd.eu.r2.cloudflarestorage.com
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: JAVA_TOOL_OPTIONS
+        value: -Dspring.jpa.open-in-view=false -Dspring.jpa.show-sql=false

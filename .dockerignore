@@ -1,0 +1,30 @@
+# Never include local secrets in a Docker build context.
+.env
+.env.*
+**/.env
+**/.env.*
+**/*secret*
+**/*credential*
+
+.git
+.github
+.vscode
+.agents
+.neon
+.neon/
+
+# Generated dependencies, builds, and data.
+**/node_modules/
+**/dist/
+**/target/
+backend/data/
+frontend/.vite/
+
+# Local tooling, unrelated to the app image.
+neon.ts
+package.json
+package-lock.json
+skills-lock.json
+*.log
+*.zip
+__pycache__/
