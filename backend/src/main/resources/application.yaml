@@ -25,3 +25,13 @@ sendix:
     code-length: ${SENDIX_CODE_LENGTH:2}
   storage:
     directory: ./data/uploads
+
+  retention:
+    available-seconds: ${SENDIX_RETENTION_AVAILABLE_SECONDS:86400}
+    abandoned-seconds: ${SENDIX_RETENTION_ABANDONED_SECONDS:300}
+    paired-seconds: ${SENDIX_RETENTION_PAIRED_SECONDS:600}
+    uploading-seconds: ${SENDIX_RETENTION_UPLOADING_SECONDS:1800}
+
+  cleanup:
+    interval-ms: ${SENDIX_CLEANUP_INTERVAL_MS:60000}
+    orphan-interval-ms: ${SENDIX_ORPHAN_INTERVAL_MS:600000}

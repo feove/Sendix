@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface TransferItemRepository extends JpaRepository<TransferItem, UUID> {
-    List<TransferItem> findAllByTransferIdOrderByCreatedAtAscIdAsc(UUID transferId);
-    Optional<TransferItem> findByIdAndTransferId(UUID id, UUID transferId);
+        List<TransferItem> findAllByTransferIdOrderByCreatedAtAscIdAsc(UUID transferId);
+
+        Optional<TransferItem> findByIdAndTransferId(UUID id, UUID transferId);
 }

@@ -37,6 +37,7 @@ public class TransferService {
     private final TransferRepository repository;
     private final SessionService sessionService;
     private final FileStorageService fileStorageService;
+    private final RetentionPolicy retentionPolicy;
     private final SecureRandom random = new SecureRandom();
     private final int codeLength;
 
@@ -45,6 +46,7 @@ public class TransferService {
             TransferItemRepository itemRepository,
             SessionService sessionService,
             FileStorageService fileStorageService,
+            RetentionPolicy retentionPolicy,
             @Value("${sendix.transfer.code-length:2}") int codeLength
     ) {
         if (codeLength < 2 || codeLength > 8) {
@@ -54,6 +56,7 @@ public class TransferService {
         this.itemRepository = itemRepository;
         this.sessionService = sessionService;
         this.fileStorageService = fileStorageService;
+        this.retentionPolicy = retentionPolicy;
         this.codeLength = codeLength;
     }
 
@@ -79,6 +82,7 @@ public class TransferService {
         if (!t.getSenderSessionId().equals(sessionId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        requireNotExpired(t);
         return t;
     }
 
@@ -88,10 +92,17 @@ public class TransferService {
         if (!sessionId.equals(t.getReceiverSessionId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        requireNotExpired(t);
         return t;
     }
 
-    private static void requireTransferring(Transfer t) {
+    private void requireNotExpired(Transfer t) {
+        if (retentionPolicy.isExpired(t)) {
+            throw new ResponseStatusException(HttpStatus.GONE, "Transfer expired");
+        }
+    }
+
+    private void requireTransferring(Transfer t) {
         if (t.getStatus() != TransferStatus.TRANSFERRING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Package is not open for uploads");
         }
@@ -125,6 +136,7 @@ public class TransferService {
         boolean sender = transfer.getSenderSessionId().equals(sessionId);
         boolean receiver = sessionId.equals(transfer.getReceiverSessionId());
         if (!sender && !receiver) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        requireNotExpired(transfer);
         return toResponse(transfer, sender);
     }
 
@@ -141,6 +153,7 @@ public class TransferService {
         if (transfer.getSenderSessionId().equals(receiverId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot pair with your own session");
         }
+        requireNotExpired(transfer);
         transfer.pairWith(receiverId);
         return new PairResponse(transfer.getId(), transfer.getStatus());
     }
@@ -153,6 +166,7 @@ public class TransferService {
         boolean sender = transfer.getSenderSessionId().equals(sessionId);
         boolean receiver = sessionId.equals(transfer.getReceiverSessionId());
         if (!sender && !receiver) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        requireNotExpired(transfer);
         if (transfer.getStatus() != TransferStatus.WAITING_FOR_CONFIRMATION
                 && transfer.getStatus() != TransferStatus.TRANSFERRING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Not awaiting confirmation");

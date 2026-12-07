@@ -36,7 +36,8 @@ public class TransferItem {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    protected TransferItem() {}
+    protected TransferItem() {
+    }
 
     public TransferItem(UUID transferId, String textContent) {
         this.transferId = transferId;
@@ -50,8 +51,7 @@ public class TransferItem {
             String originalFilename,
             String mediaType,
             String storageKey,
-            long sizeBytes
-    ) {
+            long sizeBytes) {
         TransferItem item = new TransferItem();
         item.transferId = transferId;
         item.itemType = "FILE";
@@ -63,13 +63,39 @@ public class TransferItem {
         return item;
     }
 
-    public UUID getId() { return id; }
-    public UUID getTransferId() { return transferId; }
-    public String getItemType() { return itemType; }
-    public String getTextContent() { return textContent; }
-    public String getOriginalFilename() { return originalFilename; }
-    public String getMediaType() { return mediaType; }
-    public String getStorageKey() { return storageKey; }
-    public Long getSizeBytes() { return sizeBytes; }
-    public Instant getCreatedAt() { return createdAt; }
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getTransferId() {
+        return transferId;
+    }
+
+    public String getItemType() {
+        return itemType;
+    }
+
+    public String getTextContent() {
+        return textContent;
+    }
+
+    public String getOriginalFilename() {
+        return originalFilename;
+    }
+
+    public String getMediaType() {
+        return mediaType;
+    }
+
+    public String getStorageKey() {
+        return storageKey;
+    }
+
+    public Long getSizeBytes() {
+        return sizeBytes;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 }

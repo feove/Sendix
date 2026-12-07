@@ -15,20 +15,17 @@ import java.time.Instant;
 import java.util.UUID;
 
 public interface TransferRepository
-        extends JpaRepository<Transfer, UUID> {
+                extends JpaRepository<Transfer, UUID> {
 
         boolean existsByPairingCodeAndCodeExpiresAtAfter(
-            String pairingCode,
-            Instant now
-        );
+                        String pairingCode,
+                        Instant now);
 
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         Optional<Transfer> findByPairingCodeAndStatusAndCodeExpiresAtAfter(
-                String pairingCode,
-                TransferStatus status,
-                Instant now
-        );
-
+                        String pairingCode,
+                        TransferStatus status,
+                        Instant now);
 
         @Lock(LockModeType.PESSIMISTIC_WRITE)
 
@@ -36,18 +33,16 @@ public interface TransferRepository
 
         Optional<Transfer> findByIdForUpdate(@Param("id") UUID id);
 
-
         @Modifying
         @Query("""
-        UPDATE Transfer t
-        SET t.status = :expired
-        WHERE t.status = :waiting
-        AND t.codeExpiresAt <= :now
-        """)
+                        UPDATE Transfer t
+                        SET t.status = :expired
+                        WHERE t.status = :waiting
+                        AND t.codeExpiresAt <= :now
+                        """)
         int expireOldCodes(
-                @Param("waiting") TransferStatus waiting,
-                @Param("expired") TransferStatus expired,
-                @Param("now") Instant now
-        );
+                        @Param("waiting") TransferStatus waiting,
+                        @Param("expired") TransferStatus expired,
+                        @Param("now") Instant now);
 
 }
