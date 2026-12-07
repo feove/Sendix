@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.sendix.backend.dto.PairTransferRequest;
+import com.sendix.backend.dto.TextUploadRequest;
 import com.sendix.backend.service.TransferService;
 
 @RestController
@@ -55,6 +56,24 @@ public class TransferController {
                         @PathVariable UUID id,
                         @CookieValue(name = "sendix_session", required = false) String token) {
                 return transferService.confirmTransfer(id, token);
+        }
+
+        @PostMapping("/{id}/text")
+        public TransferService.TextResponse uploadText(
+                        @PathVariable UUID id,
+                        @CookieValue(name = "sendix_session", required = false) String token,
+                        @RequestBody TextUploadRequest request) {
+                return transferService.uploadText(
+                                id,
+                                token,
+                                request.text());
+        }
+
+        @GetMapping("/{id}/text")
+        public TransferService.TextResponse getText(
+                        @PathVariable UUID id,
+                        @CookieValue(name = "sendix_session", required = false) String token) {
+                return transferService.getText(id, token);
         }
 
 }

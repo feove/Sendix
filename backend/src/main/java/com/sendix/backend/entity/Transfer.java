@@ -114,6 +114,15 @@ public class Transfer {
         }
     }
 
+    public void markAvailable() {
+        if (this.status != TransferStatus.TRANSFERRING) {
+            throw new IllegalStateException(
+                    "Transfer is not ready to receive content");
+        }
+
+        this.status = TransferStatus.AVAILABLE;
+    }
+
     public void pairWith(UUID receiverSessionId) {
 
         if (this.receiverSessionId != null) {
