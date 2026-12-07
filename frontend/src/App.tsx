@@ -1,6 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import {
-  ApiError, completePackage, confirmTransfer, createTransfer, detectDevice, downloadFile,
+  ApiError, completePackage, confirmTransfer, createTransfer, detectDevice, downloadAllFiles, downloadFile,
   ensureSession, getDevices, getFiles, getTexts, getTransfer, pairTransfer,
   publishDevice, uploadFile, uploadTexts, validateSelectedFiles,
   type Attachment, type DeviceInfo, type DevicePair, type TextItem, type Transfer,
@@ -63,6 +63,7 @@ export default function App() {
   const [loadedId, setLoadedId] = useState('');
   const [busy, setBusy] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<{ id: string; message: string } | null>(null);
@@ -313,6 +314,21 @@ export default function App() {
     } finally { setDownloadingId(null); }
   }
 
+  async function downloadAll() {
+    if (!transfer || receivedFiles.length < 2 || downloadingAll) return;
+    setDownloadingAll(true);
+    setError('');
+    try {
+      await downloadAllFiles(transfer.id, receivedFiles);
+      setFeedback({ id: 'all-files', message: t('zipDownloadStarted') });
+    } catch (e) {
+      setError(e instanceof ApiError && (e.status === 404 || e.status === 410)
+        ? t('downloadGone') : e instanceof Error ? e.message : t('zipFailed'));
+    } finally {
+      setDownloadingAll(false);
+    }
+  }
+
   function editor() {
     return <section className="surface editorPanel">
       <p className="eyebrow">{t('editor')}</p>
@@ -350,7 +366,7 @@ export default function App() {
     <header className="topbar">
       <button className="brand" onClick={goHome} aria-label="Sendix home"><span className="brandBadge"><img src="/sendix-symbol.png" alt=""/></span>sendix<span>.</span></button>
       <nav className="headerTools" aria-label="Preferences">
-        <span className="connection"><i className={ready ? 'online' : ''}/><span>{mode === 'receive' ? t('receiverDevice') : ready ? t('connected') : t('connecting')}</span></span>
+        <span className="connection"><i className={ready ? 'online' : ''}/><span>{mode === 'receive' ? t('receiverDevice') : mode === 'send' ? t('senderDevice') : ready ? t('connected') : t('connecting')}</span></span>
         <button className="toolButton" onClick={() => setTheme(previous => previous === 'light' ? 'dark' : 'light')}
           title={theme === 'light' ? t('dark') : t('light')} aria-label={theme === 'light' ? t('dark') : t('light')}>
           {theme === 'light' ? '☾' : '☀'}
@@ -389,7 +405,6 @@ export default function App() {
         <p className="homeIntro">{t('homeIntro')}</p>
       </section> : <section className="panel">
         <button className="back" onClick={goHome}><span className="backArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg></span>{t('back')}</button>
-        <p className="eyebrow">{t(isSender ? 'senderDevice' : 'receiverDevice')}</p>
         <div className="panelHeading">
           <h1 className="panelTitle">{t(isSender ? 'sendTitle' : 'receiveTitle')}</h1>
           {isSender && (!transfer || codeExpired || transfer?.status === 'CANCELLED') &&
@@ -433,12 +448,19 @@ export default function App() {
           {receivedFiles.map(attachment => <div key={attachment.id} className="fileRow">
             <span className="fileName">{attachment.filename} <small className="muted">· {formatSize(attachment.sizeBytes)}</small></span>
             <button className={`outlineButton ${feedback?.id === `file-${attachment.id}` ? 'pulseSuccess' : ''}`}
-              disabled={downloadingId === attachment.id} onClick={() => void download(attachment)}>
+              disabled={downloadingAll || downloadingId === attachment.id} onClick={() => void download(attachment)}>
               {downloadingId === attachment.id ? t('downloading') : feedback?.id === `file-${attachment.id}` ? `✓ ${t('downloadStarted')}` : t('download')}
             </button>
           </div>)}
           {!loadedId && <p className="muted">{t('loading')}</p>}
-          {loadedId === transfer.id && <button className="outlineButton receiveAnother" onClick={receiveAnother}>{t('receiveAgain')}</button>}
+          {loadedId === transfer.id && <div className="receiverActions">
+            <button className="outlineButton" disabled={downloadingAll} onClick={receiveAnother}>{t('receiveAgain')}</button>
+            {receivedFiles.length > 1 && <button className={`primary ${feedback?.id === 'all-files' ? 'pulseSuccess' : ''}`}
+              disabled={downloadingAll || downloadingId !== null}
+              onClick={() => void downloadAll()}>
+              {downloadingAll ? t('preparingZip') : feedback?.id === 'all-files' ? `✓ ${t('zipDownloadStarted')}` : t('downloadAll')}
+            </button>}
+          </div>}
         </section>}
 
         {transfer && <section className="surface statusBox">

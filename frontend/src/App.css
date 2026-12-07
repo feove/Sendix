@@ -525,3 +525,40 @@ textarea, .textInput { font-size: 14px; }
   .choiceIcon svg { width: 25px; height: 25px; }
   .topErrorWrap { width: calc(100% - 30px); margin-top: 12px; }
 }
+
+/* Small receive-side refinement: clear, contextual controls. */
+.receiverActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.receiverActions .primary, .receiverActions .outlineButton { min-height: 46px; }
+
+/* A clearly delineated remove control, with a gentle transparent red fill. */
+.removeMinus {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border: 1px solid rgba(192, 49, 73, .46);
+  background: rgba(205, 53, 76, .10);
+  color: var(--danger);
+  border-radius: 9px;
+  font-size: 27px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(205, 53, 76, .02);
+}
+.removeMinus:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: rgba(205, 53, 76, .20);
+}
+.removeMinus:active:not(:disabled) { transform: scale(.96); }
+
+/* Keep sender/receiver status visible in the mobile header, without crowding it. */
+@media (max-width: 650px) {
+  .connection { gap: 5px; margin-right: 0; }
+  .connection span { display: inline; max-width: 105px; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+  .receiverActions > button { flex: 1 1 auto; }
+}

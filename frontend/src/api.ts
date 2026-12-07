@@ -1,3 +1,5 @@
+import JSZip from 'jszip';
+
 export type TransferStatus = 'WAITING_FOR_RECEIVER' | 'WAITING_FOR_CONFIRMATION' | 'TRANSFERRING' | 'AVAILABLE' | 'CANCELLED' | 'EXPIRED';
 export type Transfer = { id: string; code: string | null; status: TransferStatus; expiresAt: string; senderConfirmed: boolean; receiverConfirmed: boolean };
 export type PairResult = { transferId: string; status: TransferStatus };
@@ -84,6 +86,49 @@ export async function downloadFile(id: string, attachment: Attachment) {
   anchor.href = url; anchor.download = attachment.filename;
   document.body.appendChild(anchor); anchor.click(); anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// Collects the received files into one ZIP so mobile browsers need only allow one download.
+// File contents remain on this device; no new backend endpoint or ZIP upload is involved.
+export async function downloadAllFiles(id: string, attachments: Attachment[]): Promise<void> {
+  if (attachments.length < 2) return;
+  const archive = new JSZip();
+  const usedNames = new Set<string>();
+
+  for (const attachment of attachments) {
+    // Prevent ZIP folder paths or overwritten duplicate filenames.
+    const cleanName = attachment.filename
+      .replace(/[\\/]/g, '_')
+      .replace(/[\x00-\x1f\x7f]/g, '')
+      .replace(/^\.+/, '')
+      .trim() || `attachment-${attachment.id}`;
+    const lastDot = cleanName.lastIndexOf('.');
+    const base = lastDot > 0 ? cleanName.slice(0, lastDot) : cleanName;
+    const extension = lastDot > 0 ? cleanName.slice(lastDot) : '';
+    let name = cleanName;
+    let number = 2;
+    while (usedNames.has(name.toLocaleLowerCase())) {
+      name = `${base} (${number})${extension}`;
+      number += 1;
+    }
+    usedNames.add(name.toLocaleLowerCase());
+
+    const response = await checked(`/transfers/${id}/files/${attachment.id}`);
+    archive.file(name, await response.blob());
+  }
+
+  const archiveBlob = await archive.generateAsync({
+    type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 3 },
+  });
+  const url = URL.createObjectURL(archiveBlob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `sendix-${id.slice(0, 8)}.zip`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  // Give mobile browsers time to start consuming the generated file.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 // Browser information is indicative, not reliable identity verification.
