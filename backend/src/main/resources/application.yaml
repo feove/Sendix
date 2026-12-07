@@ -11,7 +11,9 @@ spring:
     hibernate:
       ddl-auto: validate
     show-sql: true
-
+    
 sendix:
   cookie:
     secure: ${SESSION_COOKIE_SECURE:true}
+  transfer:
+    code-length: ${SENDIX_CODE_LENGTH:2}
