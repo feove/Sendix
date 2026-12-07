@@ -6,6 +6,13 @@ export type DevicePair = { sender: DeviceInfo | null; receiver: DeviceInfo | nul
 export type TextItem = { id: string; text: string; createdAt: string };
 export type Attachment = { id: string; filename: string; mediaType: string; sizeBytes: number };
 
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 async function checked(path: string, options: RequestInit = {}): Promise<Response> {
   const response = await fetch(`/api${path}`, { ...options, credentials: 'same-origin' });
   if (!response.ok) {
@@ -14,7 +21,7 @@ async function checked(path: string, options: RequestInit = {}): Promise<Respons
       const data: { detail?: string; message?: string; error?: string } = await response.json();
       reason += `: ${data.detail || data.message || data.error || 'Request failed'}`;
     } catch { /* Non-JSON error */ }
-    throw new Error(reason);
+    throw new ApiError(response.status, reason);
   }
   return response;
 }

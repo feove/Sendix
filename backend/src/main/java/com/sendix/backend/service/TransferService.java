@@ -254,11 +254,16 @@ public class TransferService {
                     && Arrays.equals(Arrays.copyOf(data, 8),
                     new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10})) {
                 mediaType = "image/png";
+            } else if ((lower.endsWith(".jpg") || lower.endsWith(".jpeg"))
+                    && isJpeg(data)) {
+                mediaType = "image/jpeg";
+            } else if (lower.endsWith(".webp") && isWebp(data)) {
+                mediaType = "image/webp";
             } else if (lower.endsWith(".txt") && isUtf8Text(data)) {
                 mediaType = "text/plain; charset=utf-8";
             } else {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Only valid PDF, PNG or UTF-8 TXT files are supported");
+                        "Only valid PDF, PNG, JPG, JPEG, WEBP or UTF-8 TXT files are supported");
             }
             String key = fileStorageService.store(data);
             try {
@@ -273,6 +278,22 @@ public class TransferService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "Could not store attachment", ex);
         }
+    }
+
+
+    // Lightweight format signatures. These are not full image decoders or malware scans.
+    private boolean isJpeg(byte[] data) {
+        return data.length >= 4
+                && (data[0] & 0xff) == 0xff && (data[1] & 0xff) == 0xd8
+                && (data[2] & 0xff) == 0xff
+                && (data[data.length - 2] & 0xff) == 0xff
+                && (data[data.length - 1] & 0xff) == 0xd9;
+    }
+
+    private boolean isWebp(byte[] data) {
+        return data.length >= 12
+                && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P';
     }
 
     private boolean isUtf8Text(byte[] bytes) {
