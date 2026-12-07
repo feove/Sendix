@@ -27,7 +27,7 @@ services:
       - key: SENDIX_STORAGE_MODE
         value: r2
       - key: SENDIX_CODE_LENGTH
-        value: "8"
+        value: "12"
       - key: R2_BUCKET
         value: sendix-uploads
       - key: R2_ENDPOINT
@@ -37,4 +37,4 @@ services:
       - key: R2_SECRET_ACCESS_KEY
         sync: false
       - key: JAVA_TOOL_OPTIONS
-        value: -Dspring.jpa.open-in-view=false -Dspring.jpa.show-sql=false
+        value: -XX:MaxRAMPercentage=50.0 -Dspring.jpa.open-in-view=false -Dspring.jpa.show-sql=false

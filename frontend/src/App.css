@@ -576,3 +576,11 @@ textarea, .textInput { font-size: 14px; }
   .githubLink svg { width: 18px; height: 18px; }
   .connection span { max-width: 77px; font-size: 9px; }
 }
+
+/* M16: compact, readable 12-character transfer codes on phone and desktop. */
+.pairingDigits { font-size: clamp(23px, 5vw, 39px); letter-spacing: .09em; user-select: all; }
+.pairingInput { font-size: clamp(16px, 3.5vw, 23px); letter-spacing: .09em; }
+@media (max-width: 650px) {
+  .pairingDigits { font-size: clamp(20px, 5.5vw, 30px); letter-spacing: .055em; }
+  .pairingInput { font-size: clamp(14px, 4.4vw, 19px); letter-spacing: .045em; }
+}

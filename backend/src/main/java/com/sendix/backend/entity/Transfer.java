@@ -19,7 +19,7 @@ public class Transfer {
     @Column(name = "sender_session_id", nullable = false)
     private UUID senderSessionId;
 
-    @Column(name = "pairing_code", nullable = false, length = 8)
+    @Column(name = "pairing_code", nullable = false, length = 12)
     private String pairingCode;
 
     @Enumerated(EnumType.STRING)

@@ -47,10 +47,10 @@ public class TransferService {
             SessionService sessionService,
             FileStorageService fileStorageService,
             RetentionPolicy retentionPolicy,
-            @Value("${sendix.transfer.code-length:2}") int codeLength
+            @Value("${sendix.transfer.code-length:12}") int codeLength
     ) {
-        if (codeLength < 2 || codeLength > 8) {
-            throw new IllegalArgumentException("Pairing code length must be between 2 and 8");
+        if (codeLength < 10 || codeLength > 12) {
+            throw new IllegalArgumentException("Pairing code length must be between 10 and 12");
         }
         this.repository = repository;
         this.itemRepository = itemRepository;
