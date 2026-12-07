@@ -7,8 +7,11 @@ export type TextItem = { id: string; text: string; createdAt: string };
 export type Attachment = { id: string; filename: string; mediaType: string; sizeBytes: number };
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
     this.name = 'ApiError';
   }
 }
@@ -53,6 +56,19 @@ export const getDevices = (id: string) => api<DevicePair>(`/transfers/${id}/devi
 export const uploadTexts = (id: string, texts: string[]) => api(`/transfers/${id}/texts`, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts }),
 });
+// Catch renamed or corrupted PNG files before sending any part of a package.
+// The backend still checks file signatures on every upload.
+export async function validateSelectedFiles(files: File[]): Promise<void> {
+  const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+  for (const file of files) {
+    if (!/\.png$/i.test(file.name)) continue;
+    const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    if (bytes.length !== pngSignature.length || pngSignature.some((byte, index) => bytes[index] !== byte)) {
+      throw new Error(`The file "${file.name}" is not a real PNG image. Export it as PNG or select the original JPEG/WebP file.`);
+    }
+  }
+}
+
 export function uploadFile(id: string, file: File) {
   const form = new FormData(); form.append('file', file);
   return api<Attachment>(`/transfers/${id}/files`, { method: 'POST', body: form });

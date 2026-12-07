@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from 'react';
 import {
   ApiError, completePackage, confirmTransfer, createTransfer, detectDevice, downloadFile,
   ensureSession, getDevices, getFiles, getTexts, getTransfer, pairTransfer,
-  publishDevice, uploadFile, uploadTexts,
+  publishDevice, uploadFile, uploadTexts, validateSelectedFiles,
   type Attachment, type DeviceInfo, type DevicePair, type TextItem, type Transfer,
 } from './api';
 import { copyText } from './clipboard';
@@ -28,6 +28,12 @@ function readPreference<T extends string>(key: string, valid: readonly T[], fall
   } catch { return fallback; }
 }
 
+function WaitingDots() {
+  return <span className="waitingDots" aria-hidden="true">
+    <i/><i/><i/>
+  </span>;
+}
+
 function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo | null; language: Language }) {
   const t = (key: string, ...args: (number | string)[]) => translate(language, key, ...args);
   return <div className="deviceCard">
@@ -48,7 +54,6 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [devices, setDevices] = useState<DevicePair>(emptyPair);
-  const [locationLabel, setLocationLabel] = useState('');
   const [pairingCode, setPairingCode] = useState('');
   const [texts, setTexts] = useState<string[]>(['']);
   const [files, setFiles] = useState<File[]>([]);
@@ -192,16 +197,24 @@ export default function App() {
       setReceivedFiles([]);
       setProgress('');
       setClock(Date.now());
-      setDevices(await publishDevice(created.id, detectDevice(locationLabel)));
+      setDevices(await publishDevice(created.id, detectDevice('')));
     });
   }
 
   function pair() {
     void run(async () => {
-      const result = await pairTransfer(pairingCode.trim().toUpperCase());
+      let result;
+      try {
+        result = await pairTransfer(pairingCode.trim().toUpperCase());
+      } catch (e) {
+        if (e instanceof ApiError && [400, 404, 410].includes(e.status)) {
+          throw new Error(t('wrongCode'));
+        }
+        throw e;
+      }
       setTransfer(await getTransfer(result.transferId));
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      setDevices(await publishDevice(result.transferId, detectDevice(locationLabel)));
+      setDevices(await publishDevice(result.transferId, detectDevice('')));
     });
   }
 
@@ -253,13 +266,20 @@ export default function App() {
     const id = transfer.id;
     void run(async () => {
       try {
+        // Check PNG signatures before uploading text or any attachment.
+        await validateSelectedFiles(files);
         if (nonemptyTexts.length) {
           setProgress(t('uploadingTexts'));
           await uploadTexts(id, nonemptyTexts);
         }
         for (const [index, file] of files.entries()) {
           setProgress(t('uploadingFile', index + 1, files.length, file.name));
-          await uploadFile(id, file);
+          try {
+            await uploadFile(id, file);
+          } catch (uploadError) {
+            const detail = uploadError instanceof Error ? uploadError.message : 'Upload rejected';
+            throw new Error(`${file.name}: ${detail}`);
+          }
         }
         setProgress(t('finalizing'));
         await completePackage(id);
@@ -267,6 +287,8 @@ export default function App() {
         setProgress(t('readyDownload'));
       } catch (e) {
         setProgress('');
+        // A failed preflight hasn't uploaded anything yet, so avoid a misleading warning.
+        if (e instanceof Error && e.message.startsWith('The file "')) throw e;
         throw new Error(`${t('uploadFailed')} ${e instanceof Error ? e.message : ''}`);
       }
     });
@@ -274,7 +296,7 @@ export default function App() {
 
   async function copy(value: string, id: string) {
     const ok = await copyText(value);
-    if (ok) setFeedback({ id, message: id === 'code' ? t('copied') : t('copiedText') });
+    if (ok) setFeedback({ id, message: t('copiedText') });
     else setError(t('cannotCopy'));
   }
 
@@ -296,7 +318,7 @@ export default function App() {
       <p className="eyebrow">{t('editor')}</p>
       {texts.map((value, index) => <div className="editorItem" key={index}>
         <div className="itemHeading"><strong>{t('text')} {index + 1}</strong>
-          <button type="button" className="subtleButton" onClick={() => setTexts(previous => previous.filter((_, i) => i !== index))}>{t('remove')}</button>
+          <button type="button" className="removeMinus" aria-label={`${t('remove')} ${t('text')} ${index + 1}`} title={t('remove')} onClick={() => setTexts(previous => previous.filter((_, i) => i !== index))}>−</button>
         </div>
         <textarea value={value} maxLength={10000} placeholder={t('textPlaceholder')}
           onChange={e => setTexts(previous => previous.map((text, i) => i === index ? e.target.value : text))} />
@@ -310,8 +332,8 @@ export default function App() {
       <small className="muted">{t('addPhotosHelp')}</small>
       {files.map((file, index) => <div className="fileRow" key={`${file.name}-${index}`}>
         <span className="fileName">{file.name} <small className="muted">· {formatSize(file.size)}</small></span>
-        <button className="subtleButton" disabled={busy}
-          onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>{t('remove')}</button>
+        <button className="removeMinus" disabled={busy} aria-label={`${t('remove')} ${file.name}`} title={t('remove')}
+          onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>−</button>
       </div>)}
       <p className="packageSummary">{t('package')}: <b>{formatSize(packageBytes)}</b> / 20 MiB · {files.length}/10 {t('files')} · {nonemptyTexts.length}/10 {t('texts')}</p>
     </section>;
@@ -320,19 +342,15 @@ export default function App() {
   function ownDevice() {
     return <section className="surface deviceSettings">
       <p className="eyebrow">{t('yourDevice')}</p>
-      <DeviceCard title={t('detected')} info={detectDevice(locationLabel)} language={language}/>
-      <label htmlFor="locationLabel" className="fieldLabel">{t('optionalLocation')}</label>
-      <input id="locationLabel" className="textInput" value={locationLabel}
-        onChange={e => setLocationLabel(e.target.value)} maxLength={80} placeholder={t('locationPlaceholder')}/>
-      <p className="muted caption">{t('locationHint')}</p>
+      <DeviceCard title={t('detected')} info={detectDevice('')} language={language}/>
     </section>;
   }
 
   return <div className="app" data-theme={theme}>
     <header className="topbar">
-      <button className="brand" onClick={goHome} aria-label="Sendix home"><img src="/sendix-mark.png" alt=""/>sendix<span>.</span></button>
+      <button className="brand" onClick={goHome} aria-label="Sendix home"><span className="brandBadge"><img src="/sendix-symbol.png" alt=""/></span>sendix<span>.</span></button>
       <nav className="headerTools" aria-label="Preferences">
-        <span className="connection"><i className={ready ? 'online' : ''}/><span>{ready ? t('connected') : t('connecting')}</span></span>
+        <span className="connection"><i className={ready ? 'online' : ''}/><span>{mode === 'receive' ? t('receiverDevice') : ready ? t('connected') : t('connecting')}</span></span>
         <button className="toolButton" onClick={() => setTheme(previous => previous === 'light' ? 'dark' : 'light')}
           title={theme === 'light' ? t('dark') : t('light')} aria-label={theme === 'light' ? t('dark') : t('light')}>
           {theme === 'light' ? '☾' : '☀'}
@@ -341,24 +359,44 @@ export default function App() {
           title={t('language')} aria-label={t('language')}>{language.toUpperCase()} <span>⌄</span></button>
       </nav>
     </header>
+    {mode === 'receive' && transfer?.status === 'TRANSFERRING' && (
+      <div className="topNoticeWrap">
+        <div className="topNotice" role="status" aria-live="polite">
+          <span className="noticeActivity" aria-hidden="true"><span/></span>
+          <div className="noticeCopy">
+            <strong>{t('receiverWaitingTitle')}</strong>
+            <span>{t('waitingUpload')} <WaitingDots/></span>
+          </div>
+        </div>
+      </div>
+    )}
+    {mode === 'receive' && !transfer && error && <div className="topErrorWrap">
+      <div role="alert" className="error topError">{error}<button className="dismiss" onClick={() => setError('')} aria-label="Dismiss">×</button></div>
+    </div>}
     <main className="main">
       {mode === 'home' ? <section className="hero">
-        <img src="/sendix-mark.png" alt="Sendix logo" className="heroMark"/>
+        <span className="heroBadge"><img src="/sendix-symbol.png" alt="Sendix logo" className="heroMark"/></span>
         <p className="eyebrow">{t('tagline')}</p>
-        <h1>{t('heroOne')}<br/><em>{t('heroTwo')}</em></h1>
+        <h1>{t('heroOne')}<br/><em>{t('heroTwo')}</em><span className="heroSpinner" aria-hidden="true"/></h1>
         <div className="choices">
           <button className="choice" disabled={!ready} onClick={() => { clearTransfer(); setMode('send'); }}>
-            <span className="choiceIcon">↗</span><strong>{t('send')}</strong>
+            <span className="choiceIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V3m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><strong>{t('send')}</strong>
           </button>
           <button className="choice" disabled={!ready} onClick={() => { clearTransfer(); setMode('receive'); }}>
-            <span className="choiceIcon">↙</span><strong>{t('receive')}</strong>
+            <span className="choiceIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v13m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span><strong>{t('receive')}</strong>
           </button>
         </div>
         <p className="homeIntro">{t('homeIntro')}</p>
       </section> : <section className="panel">
-        <button className="back" onClick={goHome}>← {t('back')}</button>
+        <button className="back" onClick={goHome}><span className="backArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg></span>{t('back')}</button>
         <p className="eyebrow">{t(isSender ? 'senderDevice' : 'receiverDevice')}</p>
-        <h1 className="panelTitle">{t(isSender ? 'sendTitle' : 'receiveTitle')}</h1>
+        <div className="panelHeading">
+          <h1 className="panelTitle">{t(isSender ? 'sendTitle' : 'receiveTitle')}</h1>
+          {isSender && (!transfer || codeExpired || transfer?.status === 'CANCELLED') &&
+            <button className="primary generateButton" disabled={busy || !ready || !canSend} onClick={startTransfer}>
+              {busy ? t('generating') : t('generate')}
+            </button>}
+        </div>
 
         {/* The pairing code always appears above peer/device information. */}
         {isSender && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') && <section className="surface codeBox">
@@ -366,10 +404,9 @@ export default function App() {
           {!codeExpired && transfer.code ? <>
             <strong className="pairingDigits">{transfer.code}</strong>
             <p className="muted codeHint">{t('pairingValid', remaining)}</p>
-            <button className="outlineButton" onClick={() => void copy(transfer.code!, 'code')}>{feedback?.id === 'code' ? `✓ ${t('copied')}` : t('copyCode')}</button>
           </> : <>
+            <div className="expiredClock" aria-hidden="true"><span className="clockHand"/><span className="clockCenter"/></div>
             <p className="expiredMessage">{t('pairingExpired')}</p>
-            <button className="primary" disabled={busy} onClick={startTransfer}>{busy ? t('generating') : t('newCode')}</button>
             <p className="muted caption">{t('newCodeHint')}</p>
           </>}
         </section>}
@@ -381,56 +418,9 @@ export default function App() {
           <button className="primary" disabled={busy || !ready}>{busy ? t('connectingDevices') : t('connect')}</button>
         </form>}
 
-        {!transfer && isSender && <>{editor()}{ownDevice()}
-          <button className="primary mainAction" disabled={busy || !ready || !canSend} onClick={startTransfer}>
-            {busy ? t('generating') : t('generate')}
-          </button>
-        </>}
+        {!transfer && isSender && <>{editor()}{ownDevice()}</>}
         {!transfer && !isSender && ownDevice()}
 
-        {transfer && <section className="surface statusBox">
-          <p className="eyebrow">{t('status')}</p>
-          <div className="statusTitle"><span className={`stateDot state-${transfer.status}`}/><h2>{t(`status_${transfer.status}`)}</h2></div>
-          <div className="confirmationRow"><span>{t('sender')}:</span><strong>{transfer.senderConfirmed ? t('confirmed') : t('waiting')}</strong>
-            <span>{t('receiverParty')}:</span><strong>{transfer.receiverConfirmed ? t('confirmed') : t('waiting')}</strong></div>
-          {isSender && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') && <div className="singleDevice">
-            <DeviceCard title={t('yourDevice')} info={devices.sender} language={language}/>
-          </div>}
-          {connected && <>
-            <div className="deviceGrid">
-              <DeviceCard title={isSender ? t('youSender') : t('sender')} info={devices.sender} language={language}/>
-              <DeviceCard title={isSender ? t('receiverParty') : t('youReceiver')} info={devices.receiver} language={language}/>
-            </div>
-            <p className="muted caption">{t('peerHint')}</p>
-          </>}
-          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !mineConfirmed && <button className="primary"
-            disabled={busy || !devices.sender || !devices.receiver} onClick={confirm}>{t('confirm')}</button>}
-          {transfer.status === 'WAITING_FOR_CONFIRMATION' && mineConfirmed && <p className="muted">{t('waitingOther')}</p>}
-          {transfer.status === 'TRANSFERRING' && isSender && <p className="success">✓ {t('bothConfirmed')}</p>}
-          {transfer.status === 'TRANSFERRING' && !isSender && <p className="muted">{t('waitingUpload')}</p>}
-          {progress && <p className="success" role="status">{progress}</p>}
-          {transfer.status === 'AVAILABLE' && isSender && <>
-            <p className="success">✓ {t('availableSender')}</p>
-            <div className="actionRow">
-              <button className="primary" disabled={busy} onClick={startTransfer}>{t('sendAgain')}</button>
-              <button className="outlineButton" disabled={busy} onClick={newPackage}>{t('newPackage')}</button>
-            </div>
-            <p className="muted caption">{t('samePackageHint')}</p>
-          </>}
-          {(transfer.status === 'EXPIRED' || transfer.status === 'CANCELLED') && !isSender && <>
-            <p className="muted">{t('expiredReceiver')}</p>
-            <button className="outlineButton" onClick={receiveAnother}>{t('receiveAgain')}</button>
-          </>}
-        </section>}
-
-        {isSender && transfer?.status === 'TRANSFERRING' && <>
-          {editor()}
-          <button className="primary mainAction" disabled={busy || !canSend} onClick={finish}>
-            {busy ? (progress || t('finalizing')) : t('finish')}
-          </button>
-        </>}
-        {isSender && transfer?.status === 'WAITING_FOR_CONFIRMATION' && editor()}
-        {isSender && (transfer?.status === 'WAITING_FOR_RECEIVER' || transfer?.status === 'EXPIRED') && editor()}
         {mode === 'receive' && transfer?.status === 'AVAILABLE' && <section className="surface inbox">
           <h3>{t('received')}</h3>
           {receivedTexts.map(item => <article key={item.id} className="receivedText">
@@ -450,8 +440,63 @@ export default function App() {
           {!loadedId && <p className="muted">{t('loading')}</p>}
           {loadedId === transfer.id && <button className="outlineButton receiveAnother" onClick={receiveAnother}>{t('receiveAgain')}</button>}
         </section>}
+
+        {transfer && <section className="surface statusBox">
+          <p className="eyebrow">{t('status')}</p>
+          <div className="statusTitle"><span className={`stateDot state-${transfer.status}`}/><h2>{t(`status_${transfer.status}`)}</h2></div>
+          <div className="confirmationRow"><span>{t('sender')}:</span><strong>{transfer.senderConfirmed ? t('confirmed') : <>{t('waiting')} <WaitingDots/></>}</strong>
+            <span>{t('receiverParty')}:</span><strong>{transfer.receiverConfirmed ? t('confirmed') : <>{t('waiting')} <WaitingDots/></>}</strong></div>
+          {isSender && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') && <div className="singleDevice">
+            <DeviceCard title={t('yourDevice')} info={devices.sender} language={language}/>
+          </div>}
+          {connected && <>
+            <div className="deviceGrid">
+              <DeviceCard title={isSender ? t('youSender') : t('sender')} info={devices.sender} language={language}/>
+              <DeviceCard title={isSender ? t('receiverParty') : t('youReceiver')} info={devices.receiver} language={language}/>
+            </div>
+            <p className="muted caption">{t('peerHint')}</p>
+          </>}
+          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !mineConfirmed && <button className="primary"
+            disabled={busy || !devices.sender || !devices.receiver} onClick={confirm}>{t('confirm')}</button>}
+          {transfer.status === 'WAITING_FOR_CONFIRMATION' && mineConfirmed && <p className="muted">{t('waitingOther')}</p>}
+          {transfer.status === 'TRANSFERRING' && isSender && <p className="success">✓ {t('bothConfirmed')}</p>}
+          {progress && <p className="success" role="status">{progress}</p>}
+          {transfer.status === 'AVAILABLE' && isSender && <>
+            <p className="success">✓ {t('availableSender')}</p>
+            <div className="actionRow">
+              <button className="primary" disabled={busy} onClick={startTransfer}>{t('sendAgain')}</button>
+              <button className="outlineButton" disabled={busy} onClick={newPackage}>{t('newPackage')}</button>
+            </div>
+            <p className="muted caption">{t('samePackageHint')}</p>
+            {files.length > 0 && <div className="sentFilesSummary">
+              <p className="eyebrow">{t('filesSent')}</p>
+              <ul>{files.map((file, index) => <li key={`${file.name}-${index}`}>
+                <span className="sentFileIcon" aria-hidden="true">▣</span>
+                <span className="sentFileName">{file.name}</span>
+                <small>{formatSize(file.size)}</small>
+              </li>)}</ul>
+            </div>}
+          </>}
+          {(transfer.status === 'EXPIRED' || transfer.status === 'CANCELLED') && !isSender && <>
+            <p className="muted">{t('expiredReceiver')}</p>
+            <button className="outlineButton" onClick={receiveAnother}>{t('receiveAgain')}</button>
+          </>}
+        </section>}
+
+        {isSender && transfer?.status === 'TRANSFERRING' && <>
+          <div className="sendAction">
+            <button className="primary finishButton" disabled={busy || !canSend} onClick={finish}>
+              {busy ? (progress || t('finalizing')) : t('finish')}
+              {!busy && <span aria-hidden="true">↗</span>}
+            </button>
+          </div>
+          {editor()}
+        </>}
+        {isSender && transfer?.status === 'WAITING_FOR_CONFIRMATION' && editor()}
+        {isSender && (transfer?.status === 'WAITING_FOR_RECEIVER' || transfer?.status === 'EXPIRED') && editor()}
+
       </section>}
-      {error && <div role="alert" className="error">{error} <button className="dismiss" onClick={() => setError('')} aria-label="Dismiss">×</button></div>}
+      {error && !(mode === 'receive' && !transfer) && <div role="alert" className="error">{error} <button className="dismiss" onClick={() => setError('')} aria-label="Dismiss">×</button></div>}
     </main>
     {feedback && <div key={feedback.id} className="toast" role="status">✓ {feedback.message}</div>}
     <footer>{t('devOnly')}</footer>
