@@ -104,6 +104,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .toolButton:hover { border-color: var(--accent); }
 .languageButton { font-size: 12px; letter-spacing: .4px; }
 .languageButton span { margin-left: 5px; color: var(--muted); }
+.githubLink { text-decoration: none; padding: 7px 10px; }
+.githubLink:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.githubLink svg { display: block; flex: none; }
 
 /* A restrained, top-of-page status notice for the receiver. */
 .topNoticeWrap { width: min(950px, calc(100% - 40px)); margin: 19px auto 0; }
@@ -561,4 +564,15 @@ textarea, .textInput { font-size: 14px; }
   .connection { gap: 5px; margin-right: 0; }
   .connection span { display: inline; max-width: 105px; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
   .receiverActions > button { flex: 1 1 auto; }
+}
+
+/* Keep all three controls and the device indicator visible on narrow phones. */
+@media (max-width: 420px) {
+  .topbar { padding-left: 10px; padding-right: 10px; gap: 5px; }
+  .brand { font-size: 20px; gap: 5px; }
+  .brand img { width: 26px; height: 26px; }
+  .headerTools { gap: 5px; }
+  .toolButton { min-width: 31px; height: 34px; padding: 5px 7px; }
+  .githubLink svg { width: 18px; height: 18px; }
+  .connection span { max-width: 77px; font-size: 9px; }
 }

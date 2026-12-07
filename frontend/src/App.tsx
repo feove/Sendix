@@ -373,6 +373,12 @@ export default function App() {
         </button>
         <button className="toolButton languageButton" onClick={() => setLanguage(previous => previous === 'en' ? 'fr' : 'en')}
           title={t('language')} aria-label={t('language')}>{language.toUpperCase()} <span>⌄</span></button>
+        <a className="toolButton githubLink" href="https://github.com/feove/Sendix"
+          target="_blank" rel="noopener noreferrer" title="Sendix on GitHub" aria-label="Sendix repository on GitHub (opens in a new tab)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+            <path d="M12 .9a11.1 11.1 0 0 0-3.51 21.64c.55.1.76-.24.76-.53v-1.9c-3.09.67-3.74-1.32-3.74-1.32-.5-1.27-1.23-1.61-1.23-1.61-1.01-.69.08-.67.08-.67 1.12.08 1.71 1.15 1.71 1.15 1 .1.36 2.06 2.9 1.48.1-.72.39-1.21.71-1.49-2.47-.28-5.06-1.24-5.06-5.48 0-1.21.43-2.2 1.14-2.98-.11-.28-.5-1.41.11-2.94 0 0 .93-.3 3.05 1.14A10.6 10.6 0 0 1 12 6.15c.95 0 1.91.13 2.8.38 2.12-1.44 3.05-1.14 3.05-1.14.61 1.53.22 2.66.1 2.94.72.78 1.15 1.77 1.15 2.98 0 4.25-2.59 5.19-5.07 5.47.41.35.77 1.04.77 2.1V22c0 .29.21.64.78.53A11.1 11.1 0 0 0 12 .9Z"/>
+          </svg>
+        </a>
       </nav>
     </header>
     {mode === 'receive' && transfer?.status === 'TRANSFERRING' && (

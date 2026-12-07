@@ -1,29 +1,13 @@
-# Sendix
+# Sendix GitHub header link
 
-Sendix is a web application for transferring text and small files between two devices over the Internet, without creating an account.
+Adds a GitHub icon button immediately to the right of the language control. The link opens https://github.com/feove/Sendix in a new tab. No backend changes.
 
-A sender prepares a package, receives a temporary pairing code, and shares it with the receiver. Both devices confirm the connection before the package is uploaded and made available for download. Transfers expire automatically.
-
-## Stack
-
-- Java / Spring Boot
-- PostgreSQL / Spring Data JPA / Flyway
-- Docker Compose
-- Web frontend (planned)
-
-## Local development
-
-Requires Docker and a compatible Java JDK.
+Apply from repo root:
 
 ```bash
-cp .env.example .env
-# Edit .env for your local PostgreSQL credentials.
-source scripts/env.sh
-docker compose up -d
-cd backend
-./mvnw spring-boot:run
+unzip -o ~/Downloads/sendix-github-link.zip -d .
+cd frontend
+npm run build
 ```
 
-The backend listens on `http://localhost:8080` by default. The current application is an early backend prototype; the SEND/RECEIVE flow is not yet implemented.
-
-See [PLAN.md](PLAN.md) for the roadmap and [LOGBOOK.md](LOGBOOK.md) for development notes.
+Please review `git diff` before commit; this archive replaces full App.tsx and App.css from the most recent Sendix small-refinements update.
