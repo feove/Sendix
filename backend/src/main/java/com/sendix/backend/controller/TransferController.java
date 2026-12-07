@@ -58,22 +58,22 @@ public class TransferController {
                 return transferService.confirmTransfer(id, token);
         }
 
-        @PostMapping("/{id}/text")
-        public TransferService.TextResponse uploadText(
+        @PostMapping("/{id}/texts")
+        public TransferService.TextPackageResponse uploadTexts(
                         @PathVariable UUID id,
                         @CookieValue(name = "sendix_session", required = false) String token,
                         @RequestBody TextUploadRequest request) {
-                return transferService.uploadText(
+                return transferService.uploadTexts(
                                 id,
                                 token,
-                                request.text());
+                                request.texts());
         }
 
-        @GetMapping("/{id}/text")
-        public TransferService.TextResponse getText(
+        @GetMapping("/{id}/texts")
+        public TransferService.TextPackageResponse getTexts(
                         @PathVariable UUID id,
                         @CookieValue(name = "sendix_session", required = false) String token) {
-                return transferService.getText(id, token);
+                return transferService.getTexts(id, token);
         }
 
 }

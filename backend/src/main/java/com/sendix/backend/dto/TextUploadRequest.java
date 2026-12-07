@@ -1,5 +1,7 @@
 
 package com.sendix.backend.dto;
 
-public record TextUploadRequest(String text) {
+import java.util.List;
+
+public record TextUploadRequest(List<String> texts) {
 }

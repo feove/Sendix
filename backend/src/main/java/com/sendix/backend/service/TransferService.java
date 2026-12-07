@@ -4,6 +4,7 @@ package com.sendix.backend.service;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -55,27 +56,27 @@ public class TransferService {
                         boolean receiverConfirmed) {
         }
 
-        public record TextResponse(
+        public record TextItemResponse(
+                        UUID id,
                         String text,
-                        Instant uploadedAt) {
+                        Instant createdAt) {
+        }
+
+        public record TextPackageResponse(
+                        UUID transferId,
+                        List<TextItemResponse> items) {
         }
 
         @Transactional
-        public TextResponse uploadText(
+        public TextPackageResponse uploadTexts(
                         UUID transferId,
                         String sessionToken,
-                        String text) {
+                        List<String> texts) {
                 var session = sessionService
                                 .findValidSession(sessionToken)
                                 .orElseThrow(() -> new ResponseStatusException(
                                                 HttpStatus.UNAUTHORIZED,
                                                 "Invalid or expired session"));
-
-                if (text == null || text.isBlank() || text.length() > 10000) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.BAD_REQUEST,
-                                        "Text must contain between 1 and 10000 characters");
-                }
 
                 Transfer transfer = repository.findByIdForUpdate(transferId)
                                 .orElseThrow(() -> new ResponseStatusException(
@@ -94,20 +95,37 @@ public class TransferService {
                                         "Transfer is not ready for upload");
                 }
 
-                TransferItem item = new TransferItem(
-                                transfer.getId(),
-                                text);
+                if (texts == null || texts.isEmpty() || texts.size() > 10) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "Package must contain between 1 and 10 text entries");
+                }
 
-                itemRepository.save(item);
+                for (String text : texts) {
+                        if (text == null || text.isBlank() || text.length() > 10000) {
+                                throw new ResponseStatusException(
+                                                HttpStatus.BAD_REQUEST,
+                                                "Each text entry must contain 1 to 10000 characters");
+                        }
+                }
+
+                List<TransferItem> items = texts.stream()
+                                .map(text -> new TransferItem(transferId, text))
+                                .toList();
+
+                List<TransferItem> saved = itemRepository.saveAllAndFlush(items);
+
                 transfer.markAvailable();
 
-                return new TextResponse(
-                                item.getTextContent(),
-                                item.getCreatedAt());
+                return new TextPackageResponse(
+                                transferId,
+                                saved.stream()
+                                                .map(this::toTextItemResponse)
+                                                .toList());
         }
 
         @Transactional(readOnly = true)
-        public TextResponse getText(
+        public TextPackageResponse getTexts(
                         UUID transferId,
                         String sessionToken) {
                 var session = sessionService
@@ -133,12 +151,19 @@ public class TransferService {
                                         "Transfer content is not available");
                 }
 
-                TransferItem item = itemRepository.findByTransferId(transferId)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND,
-                                                "Text item not found"));
+                List<TransferItem> items = itemRepository
+                                .findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId);
 
-                return new TextResponse(
+                return new TextPackageResponse(
+                                transferId,
+                                items.stream()
+                                                .map(this::toTextItemResponse)
+                                                .toList());
+        }
+
+        private TextItemResponse toTextItemResponse(TransferItem item) {
+                return new TextItemResponse(
+                                item.getId(),
                                 item.getTextContent(),
                                 item.getCreatedAt());
         }

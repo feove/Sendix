@@ -19,7 +19,7 @@ public class TransferItem {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "transfer_id", nullable = false, unique = true)
+    @Column(name = "transfer_id", nullable = false)
     private UUID transferId;
 
     @Column(name = "item_type", nullable = false, length = 16)
