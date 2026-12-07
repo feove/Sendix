@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.env.local
 
 # Local database and file storage
 postgres_data/
@@ -22,3 +23,6 @@ build/
 *.log
 
 /backend/data/
+.neon
+.neon/
+node_modules/

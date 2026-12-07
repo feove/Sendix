@@ -3,8 +3,8 @@ spring:
     name: sendix-backend
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/sendix_db
-    username: feove
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/sendix_db}
+    username: ${DB_USER:feove}
     password: ${DB_PASSWORD}
 
   jpa:
