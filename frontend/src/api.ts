@@ -1,20 +1,26 @@
 export type TransferStatus = 'WAITING_FOR_RECEIVER' | 'WAITING_FOR_CONFIRMATION' | 'TRANSFERRING' | 'AVAILABLE' | 'CANCELLED' | 'EXPIRED';
 export type Transfer = { id: string; code: string | null; status: TransferStatus; expiresAt: string; senderConfirmed: boolean; receiverConfirmed: boolean };
 export type PairResult = { transferId: string; status: TransferStatus };
+export type DeviceInfo = { deviceType: string; browser: string; operatingSystem: string; timezone: string; locationLabel: string | null };
+export type DevicePair = { sender: DeviceInfo | null; receiver: DeviceInfo | null };
+export type TextItem = { id: string; text: string; createdAt: string };
+export type Attachment = { id: string; filename: string; mediaType: string; sizeBytes: number };
 
-async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function checked(path: string, options: RequestInit = {}): Promise<Response> {
   const response = await fetch(`/api${path}`, { ...options, credentials: 'same-origin' });
   if (!response.ok) {
     let reason = `HTTP ${response.status}`;
     try {
       const data: { detail?: string; message?: string; error?: string } = await response.json();
       reason += `: ${data.detail || data.message || data.error || 'Request failed'}`;
-    } catch { /* Plain HTTP error response. */ }
+    } catch { /* Non-JSON error */ }
     throw new Error(reason);
   }
-  return response.json() as Promise<T>;
+  return response;
 }
-
+async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return (await checked(path, options)).json() as Promise<T>;
+}
 let sessionInitialization: Promise<void> | null = null;
 export function ensureSession(): Promise<void> {
   if (!sessionInitialization) {
@@ -23,10 +29,7 @@ export function ensureSession(): Promise<void> {
       if (check.ok) return;
       if (check.status !== 401) throw new Error(`Session check failed: HTTP ${check.status}`);
       await api('/sessions', { method: 'POST' });
-    })().catch((error: unknown) => {
-      sessionInitialization = null;
-      throw error;
-    });
+    })().catch((error: unknown) => { sessionInitialization = null; throw error; });
   }
   return sessionInitialization;
 }
@@ -36,3 +39,51 @@ export const pairTransfer = (code: string) => api<PairResult>('/transfers/pair',
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
 });
 export const confirmTransfer = (id: string) => api(`/transfers/${id}/confirm`, { method: 'POST' });
+export const publishDevice = (id: string, info: DeviceInfo) => api<DevicePair>(`/transfers/${id}/devices/me`, {
+  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(info),
+});
+export const getDevices = (id: string) => api<DevicePair>(`/transfers/${id}/devices`);
+export const uploadTexts = (id: string, texts: string[]) => api(`/transfers/${id}/texts`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts }),
+});
+export function uploadFile(id: string, file: File) {
+  const form = new FormData(); form.append('file', file);
+  return api<Attachment>(`/transfers/${id}/files`, { method: 'POST', body: form });
+}
+export const completePackage = (id: string) => api(`/transfers/${id}/complete`, { method: 'POST' });
+export const getTexts = (id: string) => api<{ transferId: string; items: TextItem[] }>(`/transfers/${id}/texts`);
+export const getFiles = (id: string) => api<Attachment[]>(`/transfers/${id}/files`);
+export async function downloadFile(id: string, attachment: Attachment) {
+  const response = await checked(`/transfers/${id}/files/${attachment.id}`);
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = attachment.filename;
+  document.body.appendChild(anchor); anchor.click(); anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// Browser information is indicative, not reliable identity verification.
+export function detectDevice(locationLabel: string): DeviceInfo {
+  const ua = navigator.userAgent;
+  const isPhone = /iPhone|iPod|Android.*Mobile/i.test(ua);
+  const isTablet = !isPhone && /iPad|Android/i.test(ua);
+  const deviceType = isPhone ? 'Phone' : isTablet ? 'Tablet' : 'Computer';
+  let operatingSystem = 'Unknown OS';
+  if (/iPhone|iPad|iPod/i.test(ua)) operatingSystem = 'iOS / iPadOS';
+  else if (/Android/i.test(ua)) operatingSystem = 'Android';
+  else if (/Windows/i.test(ua)) operatingSystem = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) operatingSystem = 'macOS';
+  else if (/Linux/i.test(ua)) operatingSystem = 'Linux';
+  let browser = 'Other browser';
+  if (/Firefox|FxiOS/i.test(ua)) browser = 'Firefox';
+  else if (/Edg|EdgiOS/i.test(ua)) browser = 'Edge';
+  else if (/OPR|Opera/i.test(ua)) browser = 'Opera';
+  else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung Internet';
+  else if (/CriOS|Chrome|Chromium/i.test(ua)) browser = 'Chromium-based browser';
+  else if (/Safari/i.test(ua)) browser = 'Safari';
+  // Brave intentionally resembles Chromium in its user agent.
+  return { deviceType, operatingSystem, browser,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown timezone',
+    locationLabel: locationLabel.trim().slice(0, 80) || null };
+}

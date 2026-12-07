@@ -39,3 +39,22 @@ input { display: block; width: 100%; margin: 12px 0 18px; padding: 16px; border:
 .error { color: #ffb4bb; background: #4b1c2a; padding: 13px 15px; border-radius: 8px; margin-top: 22px; }
 footer { font-size: 12px; text-align: center; color: #7588a6; padding: 24px; }
 @media (max-width: 600px) { .choices { grid-template-columns: 1fr; } .choice { min-height: 160px; } }
+/* Milestone 12: mixed package editor and device preview */
+.panel.wide { max-width: 720px; }
+textarea, .textInput { display: block; width: 100%; background: #0e1728; color: #edf2fc; border: 1px solid #405170; border-radius: 9px; padding: 12px; font: inherit; letter-spacing: normal; text-transform: none; }
+textarea { min-height: 100px; resize: vertical; margin: 10px 0; }
+.textInput { margin: 10px 0; font-size: 16px; }
+.fileInput { font-size: 14px; letter-spacing: normal; text-transform: none; }
+.editorItem { margin-top: 16px; padding: 12px 0; border-bottom: 1px solid #35425b; }
+.itemHeading, .fileRow { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.fileRow { padding: 10px 0; overflow-wrap: anywhere; border-bottom: 1px solid #34415e; }
+.smallButton, .secondary { color: #bad0ff; background: #263755; border: 1px solid #455d85; border-radius: 8px; padding: 7px 11px; font-size: 13px; }
+.primary { margin-top: 12px; }
+.deviceGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 20px 0; }
+.deviceCard { background: #0d192c; border: 1px solid #35425e; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
+.deviceCard strong { color: #cbd9ff; }
+.deviceCard span { color: #acbed8; font-size: 13px; }
+.hint { font-size: 12px; }
+.receivedText { padding: 15px; margin: 14px 0; background: #0d192c; border: 1px solid #34415e; border-radius: 10px; }
+.receivedText p { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .deviceGrid { grid-template-columns: 1fr; } .statusbox, .codebox { padding: 18px; } }
