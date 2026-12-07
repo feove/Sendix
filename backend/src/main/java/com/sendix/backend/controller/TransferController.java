@@ -1,79 +1,108 @@
-
 package com.sendix.backend.controller;
 
-import java.util.UUID;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CookieValue;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
+import com.sendix.backend.dto.AttachmentResponse;
 import com.sendix.backend.dto.PairTransferRequest;
 import com.sendix.backend.dto.TextUploadRequest;
 import com.sendix.backend.service.TransferService;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/transfers")
 public class TransferController {
+    private final TransferService transferService;
 
-        private final TransferService transferService;
+    public TransferController(TransferService transferService) {
+        this.transferService = transferService;
+    }
 
-        public TransferController(TransferService transferService) {
-                this.transferService = transferService;
-        }
+    @PostMapping
+    public ResponseEntity<TransferService.TransferResponse> create(
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(transferService.createTransfer(token));
+    }
 
-        @PostMapping
-        public ResponseEntity<TransferService.TransferResponse> create(
-                        @CookieValue(name = "sendix_session", required = false) String token) {
-                return ResponseEntity
-                                .status(HttpStatus.CREATED)
-                                .body(transferService.createTransfer(token));
-        }
+    @PostMapping("/pair")
+    public TransferService.PairResponse pair(
+            @CookieValue(name = "sendix_session", required = false) String token,
+            @RequestBody PairTransferRequest request) {
+        return transferService.pairTransfer(token, request.code());
+    }
 
-        @GetMapping("/{id}")
-        public TransferService.TransferResponse get(
-                        @PathVariable UUID id,
-                        @CookieValue(name = "sendix_session", required = false) String token) {
-                return transferService.getTransfer(id, token);
-        }
+    @GetMapping("/{id}")
+    public TransferService.TransferResponse get(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return transferService.getTransfer(id, token);
+    }
 
-        @PostMapping("/pair")
-        public TransferService.PairResponse pair(
-                        @CookieValue(name = "sendix_session", required = false) String token,
-                        @RequestBody PairTransferRequest request) {
-                return transferService.pairTransfer(
-                                token,
-                                request.code());
-        }
+    @PostMapping("/{id}/confirm")
+    public TransferService.ConfirmationResponse confirm(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return transferService.confirmTransfer(id, token);
+    }
 
-        @PostMapping("/{id}/confirm")
-        public TransferService.ConfirmationResponse confirm(
-                        @PathVariable UUID id,
-                        @CookieValue(name = "sendix_session", required = false) String token) {
-                return transferService.confirmTransfer(id, token);
-        }
+    @PostMapping("/{id}/texts")
+    public TransferService.TextPackageResponse uploadTexts(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token,
+            @RequestBody TextUploadRequest request) {
+        return transferService.uploadTexts(id, token, request.texts());
+    }
 
-        @PostMapping("/{id}/texts")
-        public TransferService.TextPackageResponse uploadTexts(
-                        @PathVariable UUID id,
-                        @CookieValue(name = "sendix_session", required = false) String token,
-                        @RequestBody TextUploadRequest request) {
-                return transferService.uploadTexts(
-                                id,
-                                token,
-                                request.texts());
-        }
+    @GetMapping("/{id}/texts")
+    public TransferService.TextPackageResponse getTexts(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return transferService.getTexts(id, token);
+    }
 
-        @GetMapping("/{id}/texts")
-        public TransferService.TextPackageResponse getTexts(
-                        @PathVariable UUID id,
-                        @CookieValue(name = "sendix_session", required = false) String token) {
-                return transferService.getTexts(id, token);
-        }
+    @PostMapping(value = "/{id}/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<AttachmentResponse> uploadAttachment(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token,
+            @RequestParam("file") MultipartFile file) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(transferService.uploadAttachment(id, token, file));
+    }
 
+    @PostMapping("/{id}/complete")
+    public TransferService.PackageResponse complete(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return transferService.completePackage(id, token);
+    }
+
+    @GetMapping("/{id}/files")
+    public List<AttachmentResponse> listFiles(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return transferService.listAttachments(id, token);
+    }
+
+    @GetMapping("/{id}/files/{itemId}")
+    public ResponseEntity<byte[]> downloadAttachment(
+            @PathVariable UUID id,
+            @PathVariable UUID itemId,
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        var attachment = transferService.downloadAttachment(id, itemId, token);
+        String disposition = ContentDisposition.attachment()
+                .filename(attachment.filename(), StandardCharsets.UTF_8)
+                .build().toString();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(attachment.contents());
+    }
 }

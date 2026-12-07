@@ -1,5 +1,14 @@
 SENDIX - LOCAL DEVELOPMENT STARTUP
 
+#Quick Run
+
+source scripts/env.sh
+docker compose up -d
+
+cd backend
+./mvnw clean spring-boot:run
+
+
 Requirements:
 - Java JDK 21 or newer (currently using JDK 25)
 - Docker and Docker Compose
@@ -78,3 +87,5 @@ IMPORTANT
   want to delete the development database.
 - Flyway migrations that have already been applied must not
   be renamed or modified.
+
+

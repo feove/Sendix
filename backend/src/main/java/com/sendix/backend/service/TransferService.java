@@ -1,376 +1,351 @@
-
 package com.sendix.backend.service;
 
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
-
+import com.sendix.backend.dto.AttachmentResponse;
 import com.sendix.backend.entity.Transfer;
 import com.sendix.backend.entity.TransferItem;
 import com.sendix.backend.model.TransferStatus;
 import com.sendix.backend.repository.TransferItemRepository;
 import com.sendix.backend.repository.TransferRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 @Service
 public class TransferService {
+    private static final String HEX = "0123456789ABCDEF";
+    private static final Duration CODE_DURATION = Duration.ofSeconds(60);
+    private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
+    private static final long MAX_PACKAGE_BYTES = 20L * 1024 * 1024;
 
-        private static final String HEX = "0123456789ABCDEF";
-        private static final Duration CODE_DURATION = Duration.ofSeconds(60);
+    private final TransferItemRepository itemRepository;
+    private final TransferRepository repository;
+    private final SessionService sessionService;
+    private final FileStorageService fileStorageService;
+    private final SecureRandom random = new SecureRandom();
+    private final int codeLength;
 
-        private final TransferItemRepository itemRepository;
-        private final TransferRepository repository;
-        private final SessionService sessionService;
-        private final SecureRandom random = new SecureRandom();
-        private final int codeLength;
-
-        public TransferService(
-                        TransferRepository repository,
-                        TransferItemRepository itemRepository,
-                        SessionService sessionService,
-                        @Value("${sendix.transfer.code-length:2}") int codeLength) {
-                if (codeLength < 2 || codeLength > 8) {
-                        throw new IllegalArgumentException(
-                                        "Pairing code length must be between 2 and 8");
-                }
-
-                this.repository = repository;
-                this.itemRepository = itemRepository;
-                this.sessionService = sessionService;
-                this.codeLength = codeLength;
+    public TransferService(
+            TransferRepository repository,
+            TransferItemRepository itemRepository,
+            SessionService sessionService,
+            FileStorageService fileStorageService,
+            @Value("${sendix.transfer.code-length:2}") int codeLength
+    ) {
+        if (codeLength < 2 || codeLength > 8) {
+            throw new IllegalArgumentException("Pairing code length must be between 2 and 8");
         }
+        this.repository = repository;
+        this.itemRepository = itemRepository;
+        this.sessionService = sessionService;
+        this.fileStorageService = fileStorageService;
+        this.codeLength = codeLength;
+    }
 
-        public record TransferResponse(
-                        UUID id,
-                        String code,
-                        TransferStatus status,
-                        Instant expiresAt,
-                        boolean senderConfirmed,
-                        boolean receiverConfirmed) {
+    public record TransferResponse(UUID id, String code, TransferStatus status,
+                                   Instant expiresAt, boolean senderConfirmed, boolean receiverConfirmed) {}
+    public record PairResponse(UUID transferId, TransferStatus status) {}
+    public record ConfirmationResponse(UUID transferId, boolean senderConfirmed,
+                                       boolean receiverConfirmed, TransferStatus status) {}
+    public record TextItemResponse(UUID id, String text, Instant createdAt) {}
+    public record TextPackageResponse(UUID transferId, List<TextItemResponse> items) {}
+    public record PackageResponse(UUID transferId, TransferStatus status, int itemCount) {}
+    public record AttachmentDownload(String filename, String mediaType, byte[] contents) {}
+
+    private UUID requireSession(String token) {
+        return sessionService.findValidSession(token)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                        "Invalid or expired session")).getId();
+    }
+
+    private Transfer requireTransferForSender(UUID id, UUID sessionId) {
+        Transfer t = repository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!t.getSenderSessionId().equals(sessionId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        return t;
+    }
 
-        public record TextItemResponse(
-                        UUID id,
-                        String text,
-                        Instant createdAt) {
+    private Transfer requireTransferForReceiver(UUID id, UUID sessionId) {
+        Transfer t = repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!sessionId.equals(t.getReceiverSessionId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        return t;
+    }
 
-        public record TextPackageResponse(
-                        UUID transferId,
-                        List<TextItemResponse> items) {
+    private static void requireTransferring(Transfer t) {
+        if (t.getStatus() != TransferStatus.TRANSFERRING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Package is not open for uploads");
         }
+    }
 
-        @Transactional
-        public TextPackageResponse uploadTexts(
-                        UUID transferId,
-                        String sessionToken,
-                        List<String> texts) {
-                var session = sessionService
-                                .findValidSession(sessionToken)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.UNAUTHORIZED,
-                                                "Invalid or expired session"));
-
-                Transfer transfer = repository.findByIdForUpdate(transferId)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND,
-                                                "Transfer not found"));
-
-                if (!transfer.getSenderSessionId().equals(session.getId())) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND,
-                                        "Transfer not found");
-                }
-
-                if (transfer.getStatus() != TransferStatus.TRANSFERRING) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.CONFLICT,
-                                        "Transfer is not ready for upload");
-                }
-
-                if (texts == null || texts.isEmpty() || texts.size() > 10) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.BAD_REQUEST,
-                                        "Package must contain between 1 and 10 text entries");
-                }
-
-                for (String text : texts) {
-                        if (text == null || text.isBlank() || text.length() > 10000) {
-                                throw new ResponseStatusException(
-                                                HttpStatus.BAD_REQUEST,
-                                                "Each text entry must contain 1 to 10000 characters");
-                        }
-                }
-
-                List<TransferItem> items = texts.stream()
-                                .map(text -> new TransferItem(transferId, text))
-                                .toList();
-
-                List<TransferItem> saved = itemRepository.saveAllAndFlush(items);
-
-                transfer.markAvailable();
-
-                return new TextPackageResponse(
-                                transferId,
-                                saved.stream()
-                                                .map(this::toTextItemResponse)
-                                                .toList());
+    private long existingPackageBytes(UUID transferId) {
+        long sum = 0;
+        for (TransferItem item : itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId)) {
+            sum += "TEXT".equals(item.getItemType())
+                    ? item.getTextContent().getBytes(StandardCharsets.UTF_8).length
+                    : item.getSizeBytes();
         }
+        return sum;
+    }
 
-        @Transactional(readOnly = true)
-        public TextPackageResponse getTexts(
-                        UUID transferId,
-                        String sessionToken) {
-                var session = sessionService
-                                .findValidSession(sessionToken)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.UNAUTHORIZED,
-                                                "Invalid or expired session"));
+    @Transactional
+    public TransferResponse createTransfer(String sessionToken) {
+        UUID sessionId = requireSession(sessionToken);
+        Instant now = Instant.now();
+        repository.expireOldCodes(TransferStatus.WAITING_FOR_RECEIVER, TransferStatus.EXPIRED, now);
+        String code = generateAvailableCode(now);
+        Transfer saved = repository.save(new Transfer(sessionId, code, now.plus(CODE_DURATION)));
+        return toResponse(saved, true);
+    }
 
-                Transfer transfer = repository.findById(transferId)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND,
-                                                "Transfer not found"));
+    @Transactional(readOnly = true)
+    public TransferResponse getTransfer(UUID transferId, String sessionToken) {
+        UUID sessionId = requireSession(sessionToken);
+        Transfer transfer = repository.findById(transferId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        boolean sender = transfer.getSenderSessionId().equals(sessionId);
+        boolean receiver = sessionId.equals(transfer.getReceiverSessionId());
+        if (!sender && !receiver) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return toResponse(transfer, sender);
+    }
 
-                if (!session.getId().equals(transfer.getReceiverSessionId())) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND,
-                                        "Transfer not found");
-                }
-
-                if (transfer.getStatus() != TransferStatus.AVAILABLE) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.CONFLICT,
-                                        "Transfer content is not available");
-                }
-
-                List<TransferItem> items = itemRepository
-                                .findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId);
-
-                return new TextPackageResponse(
-                                transferId,
-                                items.stream()
-                                                .map(this::toTextItemResponse)
-                                                .toList());
+    @Transactional
+    public PairResponse pairTransfer(String sessionToken, String code) {
+        UUID receiverId = requireSession(sessionToken);
+        if (code == null || !code.matches("[0-9A-Fa-f]{" + codeLength + "}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pairing code format");
         }
-
-        private TextItemResponse toTextItemResponse(TransferItem item) {
-                return new TextItemResponse(
-                                item.getId(),
-                                item.getTextContent(),
-                                item.getCreatedAt());
+        Transfer transfer = repository.findByPairingCodeAndStatusAndCodeExpiresAtAfter(
+                code.toUpperCase(Locale.ROOT), TransferStatus.WAITING_FOR_RECEIVER, Instant.now())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Code not found or expired"));
+        if (transfer.getSenderSessionId().equals(receiverId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot pair with your own session");
         }
+        transfer.pairWith(receiverId);
+        return new PairResponse(transfer.getId(), transfer.getStatus());
+    }
 
-        @Transactional
-        public TransferResponse createTransfer(String sessionToken) {
-
-                var session = sessionService
-                                .findValidSession(sessionToken)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.UNAUTHORIZED,
-                                                "Invalid or expired session"));
-
-                Instant now = Instant.now();
-                repository.expireOldCodes(
-                                TransferStatus.WAITING_FOR_RECEIVER,
-                                TransferStatus.EXPIRED,
-                                now);
-                Instant expiration = now.plus(CODE_DURATION);
-
-                String code = generateAvailableCode(now);
-
-                Transfer transfer = new Transfer(
-                                session.getId(),
-                                code,
-                                expiration);
-
-                Transfer saved = repository.save(transfer);
-
-                return toResponse(saved, true);
+    @Transactional
+    public ConfirmationResponse confirmTransfer(UUID transferId, String sessionToken) {
+        UUID sessionId = requireSession(sessionToken);
+        Transfer transfer = repository.findByIdForUpdate(transferId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        boolean sender = transfer.getSenderSessionId().equals(sessionId);
+        boolean receiver = sessionId.equals(transfer.getReceiverSessionId());
+        if (!sender && !receiver) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (transfer.getStatus() != TransferStatus.WAITING_FOR_CONFIRMATION
+                && transfer.getStatus() != TransferStatus.TRANSFERRING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Not awaiting confirmation");
         }
+        if (sender) transfer.confirmSender();
+        else transfer.confirmReceiver();
+        return new ConfirmationResponse(transfer.getId(), transfer.isSenderConfirmed(),
+                transfer.isReceiverConfirmed(), transfer.getStatus());
+    }
 
-        @Transactional(readOnly = true)
-        public TransferResponse getTransfer(
-                        UUID transferId,
-                        String sessionToken) {
-                var session = sessionService
-                                .findValidSession(sessionToken)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.UNAUTHORIZED,
-                                                "Invalid or expired session"));
-
-                Transfer transfer = repository.findById(transferId)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND,
-                                                "Transfer not found"));
-
-                boolean isSender = transfer.getSenderSessionId()
-                                .equals(session.getId());
-
-                boolean isReceiver = session.getId()
-                                .equals(transfer.getReceiverSessionId());
-
-                if (!isSender && !isReceiver) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND,
-                                        "Transfer not found");
-                }
-
-                return toResponse(transfer, isSender);
+    @Transactional
+    public TextPackageResponse uploadTexts(UUID transferId, String sessionToken, List<String> texts) {
+        UUID senderId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForSender(transferId, senderId);
+        requireTransferring(transfer);
+        if (texts == null || texts.isEmpty() || texts.size() > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide 1 to 10 text entries");
         }
-
-        private String generateAvailableCode(Instant now) {
-                for (int attempt = 0; attempt < 100; attempt++) {
-
-                        StringBuilder builder = new StringBuilder(codeLength);
-
-                        for (int i = 0; i < codeLength; i++) {
-                                builder.append(
-                                                HEX.charAt(random.nextInt(HEX.length())));
-                        }
-
-                        String code = builder.toString();
-
-                        if (!repository.existsByPairingCodeAndCodeExpiresAtAfter(
-                                        code, now)) {
-                                return code;
-                        }
-                }
-
-                throw new ResponseStatusException(
-                                HttpStatus.SERVICE_UNAVAILABLE,
-                                "No pairing code currently available");
+        long newBytes = 0;
+        for (String text : texts) {
+            if (text == null || text.isBlank() || text.length() > 10000) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Each text entry must contain 1 to 10000 characters");
+            }
+            newBytes += text.getBytes(StandardCharsets.UTF_8).length;
         }
-
-        private TransferResponse toResponse(
-                        Transfer transfer,
-                        boolean isSender) {
-                boolean expired = transfer.getStatus() == TransferStatus.WAITING_FOR_RECEIVER
-                                && transfer.isCodeExpired();
-
-                TransferStatus status = expired
-                                ? TransferStatus.EXPIRED
-                                : transfer.getStatus();
-
-                String code = isSender && !expired
-                                && status == TransferStatus.WAITING_FOR_RECEIVER
-                                                ? transfer.getPairingCode()
-                                                : null;
-
-                return new TransferResponse(
-                                transfer.getId(),
-                                code,
-                                status,
-                                transfer.getCodeExpiresAt(),
-                                transfer.isSenderConfirmed(),
-                                transfer.isReceiverConfirmed());
+        List<TransferItem> existing = itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId);
+        if (existing.stream().anyMatch(item -> "TEXT".equals(item.getItemType()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Text entries already uploaded");
         }
-
-        public record PairResponse(
-                        UUID transferId,
-                        TransferStatus status) {
+        if (existingPackageBytes(transferId) + newBytes > MAX_PACKAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Package limit is 20 MiB");
         }
+        List<TransferItem> saved = itemRepository.saveAllAndFlush(
+                texts.stream().map(s -> new TransferItem(transferId, s)).toList());
+        return new TextPackageResponse(transferId, saved.stream().map(this::toTextItemResponse).toList());
+    }
 
-        @Transactional
-        public PairResponse pairTransfer(
-                        String sessionToken,
-                        String code) {
-                var receiver = sessionService
-                                .findValidSession(sessionToken)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.UNAUTHORIZED,
-                                                "Invalid or expired session"));
-
-                if (code == null ||
-                                !code.matches("[0-9A-Fa-f]{" + codeLength + "}")) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.BAD_REQUEST,
-                                        "Invalid pairing code format");
-                }
-
-                Instant now = Instant.now();
-
-                Transfer transfer = repository
-                                .findByPairingCodeAndStatusAndCodeExpiresAtAfter(
-                                                code.toUpperCase(java.util.Locale.ROOT),
-                                                TransferStatus.WAITING_FOR_RECEIVER,
-                                                now)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND,
-                                                "Code not found or expired"));
-
-                if (transfer.getSenderSessionId().equals(receiver.getId())) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.CONFLICT,
-                                        "Cannot pair with your own session");
-                }
-
-                transfer.pairWith(receiver.getId());
-
-                return new PairResponse(
-                                transfer.getId(),
-                                transfer.getStatus());
+    @Transactional(readOnly = true)
+    public TextPackageResponse getTexts(UUID transferId, String sessionToken) {
+        UUID receiverId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForReceiver(transferId, receiverId);
+        if (transfer.getStatus() != TransferStatus.AVAILABLE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Package not yet available");
         }
+        var items = itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId);
+        return new TextPackageResponse(transferId,
+                items.stream().filter(item -> "TEXT".equals(item.getItemType()))
+                        .map(this::toTextItemResponse).toList());
+    }
 
-        public record ConfirmationResponse(
-                        UUID transferId,
-                        boolean senderConfirmed,
-                        boolean receiverConfirmed,
-                        TransferStatus status) {
+    @Transactional
+    public AttachmentResponse uploadAttachment(UUID transferId, String sessionToken, MultipartFile file) {
+        UUID senderId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForSender(transferId, senderId);
+        requireTransferring(transfer);
+        if (file == null || file.isEmpty() || file.getSize() > MAX_FILE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE,
+                    "File must be between 1 byte and 10 MiB");
         }
-
-        @Transactional
-        public ConfirmationResponse confirmTransfer(
-                        UUID transferId,
-                        String sessionToken) {
-                var session = sessionService
-                                .findValidSession(sessionToken)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.UNAUTHORIZED,
-                                                "Invalid or expired session"));
-
-                Transfer transfer = repository.findByIdForUpdate(transferId)
-                                .orElseThrow(() -> new ResponseStatusException(
-                                                HttpStatus.NOT_FOUND,
-                                                "Transfer not found"));
-
-                UUID sessionId = session.getId();
-
-                boolean isSender = transfer.getSenderSessionId().equals(sessionId);
-
-                boolean isReceiver = sessionId.equals(transfer.getReceiverSessionId());
-
-                if (!isSender && !isReceiver) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND,
-                                        "Transfer not found");
-                }
-
-                if (transfer.getStatus() != TransferStatus.WAITING_FOR_CONFIRMATION
-                                && transfer.getStatus() != TransferStatus.TRANSFERRING) {
-                        throw new ResponseStatusException(
-                                        HttpStatus.CONFLICT,
-                                        "Transfer is not awaiting confirmation");
-                }
-
-                if (isSender) {
-                        transfer.confirmSender();
-                } else {
-                        transfer.confirmReceiver();
-                }
-
-                return new ConfirmationResponse(
-                                transfer.getId(),
-                                transfer.isSenderConfirmed(),
-                                transfer.isReceiverConfirmed(),
-                                transfer.getStatus());
+        List<TransferItem> existing = itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId);
+        if (existing.stream().filter(i -> "FILE".equals(i.getItemType())).count() >= 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Maximum 10 attachments");
         }
+        if (existingPackageBytes(transferId) + file.getSize() > MAX_PACKAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Package limit is 20 MiB");
+        }
+        String name = file.getOriginalFilename();
+        name = name == null ? "" : name.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1);
+        if (name.isBlank() || name.length() > 255 || name.contains("\r") || name.contains("\n")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid filename");
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        String mediaType;
+        try {
+            byte[] data = file.getBytes();
+            if (data.length == 0 || data.length > MAX_FILE_BYTES) {
+                throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+            }
+            if (lower.endsWith(".pdf") && data.length >= 5
+                    && new String(data, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")) {
+                mediaType = "application/pdf";
+            } else if (lower.endsWith(".png") && data.length >= 8
+                    && Arrays.equals(Arrays.copyOf(data, 8),
+                    new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10})) {
+                mediaType = "image/png";
+            } else if (lower.endsWith(".txt") && isUtf8Text(data)) {
+                mediaType = "text/plain; charset=utf-8";
+            } else {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Only valid PDF, PNG or UTF-8 TXT files are supported");
+            }
+            String key = fileStorageService.store(data);
+            try {
+                TransferItem item = itemRepository.saveAndFlush(TransferItem.file(
+                        transferId, name, mediaType, key, data.length));
+                return toAttachmentResponse(item);
+            } catch (RuntimeException ex) {
+                fileStorageService.delete(key);
+                throw ex;
+            }
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Could not store attachment", ex);
+        }
+    }
 
+    private boolean isUtf8Text(byte[] bytes) {
+        for (byte b : bytes) if (b == 0) return false;
+        try {
+            StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes));
+            return true;
+        } catch (CharacterCodingException ex) {
+            return false;
+        }
+    }
+
+    @Transactional
+    public PackageResponse completePackage(UUID transferId, String sessionToken) {
+        UUID senderId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForSender(transferId, senderId);
+        requireTransferring(transfer);
+        int count = itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId).size();
+        if (count == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot complete an empty package");
+        }
+        transfer.markAvailable();
+        return new PackageResponse(transferId, transfer.getStatus(), count);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AttachmentResponse> listAttachments(UUID transferId, String sessionToken) {
+        UUID receiverId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForReceiver(transferId, receiverId);
+        if (transfer.getStatus() != TransferStatus.AVAILABLE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Package not yet available");
+        }
+        return itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId).stream()
+                .filter(item -> "FILE".equals(item.getItemType()))
+                .map(this::toAttachmentResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AttachmentDownload downloadAttachment(UUID transferId, UUID itemId, String sessionToken) {
+        UUID receiverId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForReceiver(transferId, receiverId);
+        if (transfer.getStatus() != TransferStatus.AVAILABLE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Package not yet available");
+        }
+        TransferItem item = itemRepository.findByIdAndTransferId(itemId, transferId)
+                .filter(i -> "FILE".equals(i.getItemType()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        try {
+            return new AttachmentDownload(item.getOriginalFilename(), item.getMediaType(),
+                    fileStorageService.read(item.getStorageKey()));
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Attachment unavailable", ex);
+        }
+    }
+
+    private AttachmentResponse toAttachmentResponse(TransferItem item) {
+        return new AttachmentResponse(item.getId(), item.getOriginalFilename(),
+                item.getMediaType(), item.getSizeBytes());
+    }
+    private TextItemResponse toTextItemResponse(TransferItem item) {
+        return new TextItemResponse(item.getId(), item.getTextContent(), item.getCreatedAt());
+    }
+
+    private String generateAvailableCode(Instant now) {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            StringBuilder builder = new StringBuilder(codeLength);
+            for (int i = 0; i < codeLength; i++) {
+                builder.append(HEX.charAt(random.nextInt(HEX.length())));
+            }
+            String code = builder.toString();
+            if (!repository.existsByPairingCodeAndCodeExpiresAtAfter(code, now)) return code;
+        }
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "No pairing code currently available");
+    }
+
+    private TransferResponse toResponse(Transfer transfer, boolean isSender) {
+        boolean expired = transfer.getStatus() == TransferStatus.WAITING_FOR_RECEIVER
+                && transfer.isCodeExpired();
+        TransferStatus status = expired ? TransferStatus.EXPIRED : transfer.getStatus();
+        String code = isSender && !expired && status == TransferStatus.WAITING_FOR_RECEIVER
+                ? transfer.getPairingCode() : null;
+        return new TransferResponse(transfer.getId(), code, status, transfer.getCodeExpiresAt(),
+                transfer.isSenderConfirmed(), transfer.isReceiverConfirmed());
+    }
 }

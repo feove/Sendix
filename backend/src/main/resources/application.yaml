@@ -12,8 +12,16 @@ spring:
       ddl-auto: validate
     show-sql: true
     
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
+
 sendix:
   cookie:
     secure: ${SESSION_COOKIE_SECURE:true}
   transfer:
     code-length: ${SENDIX_CODE_LENGTH:2}
+  storage:
+    directory: ./data/uploads
