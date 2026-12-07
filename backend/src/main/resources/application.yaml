@@ -25,6 +25,7 @@ sendix:
     code-length: ${SENDIX_CODE_LENGTH:2}
   storage:
     directory: ./data/uploads
+    mode: ${SENDIX_STORAGE_MODE:local}
 
   retention:
     available-seconds: ${SENDIX_RETENTION_AVAILABLE_SECONDS:86400}
