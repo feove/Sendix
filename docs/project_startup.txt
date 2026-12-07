@@ -1,10 +1,80 @@
+SENDIX - LOCAL DEVELOPMENT STARTUP
 
-# 1. Load environment variables
+Requirements:
+- Java JDK 21 or newer (currently using JDK 25)
+- Docker and Docker Compose
+- PostgreSQL client (psql)
+- Maven wrapper (included in backend/)
+
+1. Open the project
+
+cd ~/Documents/projects/java/sendix
+
+2. Load environment variables
+
 source scripts/env.sh
 
-# 2. Start PostgreSQL
+3. Start PostgreSQL
+
 docker compose up -d
 
-# 3. Start Spring Boot
+4. Check environment and database connection
+
+./scripts/check_env.sh
+
+5. Start Spring Boot
+
 cd backend
 ./mvnw spring-boot:run
+
+Backend URL:
+http://localhost:8080
+
+6. Verify the backend (another terminal)
+
+curl http://localhost:8080/api/hello
+
+7. Create an anonymous session
+
+curl -i -c /tmp/sendix-sender.txt \
+  -X POST http://localhost:8080/api/sessions
+
+8. Create a transfer
+
+curl -i -b /tmp/sendix-sender.txt \
+  -X POST http://localhost:8080/api/transfers
+
+9. Stop the application
+
+Stop Spring Boot using Ctrl+C.
+
+From the project root:
+docker compose down
+
+This stops PostgreSQL without deleting the database volume.
+
+USEFUL COMMANDS
+
+Run all backend tests:
+cd backend
+./mvnw test
+
+Clean and rebuild:
+./mvnw clean package
+
+Connect to PostgreSQL:
+docker compose exec postgres psql -U feove -d sendix_db
+
+Inspect tables:
+\dt
+
+Inspect Flyway history:
+SELECT * FROM flyway_schema_history;
+
+IMPORTANT
+
+- Do not commit .env or session cookie files.
+- Do not use docker compose down -v unless you intentionally
+  want to delete the development database.
+- Flyway migrations that have already been applied must not
+  be renamed or modified.

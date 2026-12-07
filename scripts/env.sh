@@ -13,5 +13,6 @@ export POSTGRES_USER
 export POSTGRES_PASSWORD
 export POSTGRES_DB
 export DB_PASSWORD
+export SESSION_COOKIE_SECURE SENDIX_CODE_LENGTH
 
 echo " > Sendix environment variables loaded"
