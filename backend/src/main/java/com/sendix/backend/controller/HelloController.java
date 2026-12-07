@@ -14,8 +14,7 @@ public class HelloController {
 
     @GetMapping("/api/hello")
     public String hello(
-        @RequestParam(defaultValue = "World") String name
-    ) {
+            @RequestParam(defaultValue = "World") String name) {
         return "Hello " + name + "!";
     }
 }

@@ -29,6 +29,14 @@ public interface TransferRepository
                 Instant now
         );
 
+
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+
+        @Query("SELECT t FROM Transfer t WHERE t.id = :id")
+
+        Optional<Transfer> findByIdForUpdate(@Param("id") UUID id);
+
+
         @Modifying
         @Query("""
         UPDATE Transfer t

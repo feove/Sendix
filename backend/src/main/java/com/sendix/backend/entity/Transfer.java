@@ -1,11 +1,19 @@
 
 package com.sendix.backend.entity;
 
-import com.sendix.backend.model.TransferStatus;
-
-import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.UUID;
+
+import com.sendix.backend.model.TransferStatus;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "transfers")
@@ -24,6 +32,12 @@ public class Transfer {
     @Column(name = "pairing_code", nullable = false, length = 8)
     private String pairingCode;
 
+    @Column(name = "sender_confirmed", nullable = false)
+    private boolean senderConfirmed = false;
+
+    @Column(name = "receiver_confirmed", nullable = false)
+    private boolean receiverConfirmed = false;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private TransferStatus status;
@@ -40,8 +54,7 @@ public class Transfer {
     public Transfer(
             UUID senderSessionId,
             String pairingCode,
-            Instant codeExpiresAt
-    ) {
+            Instant codeExpiresAt) {
         this.senderSessionId = senderSessionId;
         this.pairingCode = pairingCode;
         this.status = TransferStatus.WAITING_FOR_RECEIVER;
@@ -77,8 +90,32 @@ public class Transfer {
         return receiverSessionId;
     }
 
+    public boolean isSenderConfirmed() {
+        return senderConfirmed;
+    }
+
+    public boolean isReceiverConfirmed() {
+        return receiverConfirmed;
+    }
+
+    public void confirmSender() {
+        this.senderConfirmed = true;
+        updateConfirmationStatus();
+    }
+
+    public void confirmReceiver() {
+        this.receiverConfirmed = true;
+        updateConfirmationStatus();
+    }
+
+    private void updateConfirmationStatus() {
+        if (senderConfirmed && receiverConfirmed) {
+            this.status = TransferStatus.TRANSFERRING;
+        }
+    }
+
     public void pairWith(UUID receiverSessionId) {
-    
+
         if (this.receiverSessionId != null) {
             throw new IllegalStateException("Transfer already paired");
         }

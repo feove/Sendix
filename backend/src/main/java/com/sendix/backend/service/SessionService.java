@@ -1,26 +1,25 @@
 
 package com.sendix.backend.service;
 
-import com.sendix.backend.entity.AnonymousSession;
-import com.sendix.backend.repository.AnonymousSessionRepository;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.sendix.backend.entity.AnonymousSession;
+import com.sendix.backend.repository.AnonymousSessionRepository;
+
 @Service
 public class SessionService {
 
-    private static final Duration SESSION_DURATION =
-            Duration.ofHours(24);
+    private static final Duration SESSION_DURATION = Duration.ofHours(24);
 
     private final AnonymousSessionRepository repository;
     private final SecureRandom random = new SecureRandom();
@@ -32,8 +31,8 @@ public class SessionService {
     public record CreatedSession(
             UUID id,
             String token,
-            Instant expiresAt
-    ) {}
+            Instant expiresAt) {
+    }
 
     @Transactional
     public CreatedSession createSession() {
@@ -47,16 +46,14 @@ public class SessionService {
         Instant expiresAt = Instant.now()
                 .plus(SESSION_DURATION);
 
-        AnonymousSession session =
-                new AnonymousSession(tokenHash, expiresAt);
+        AnonymousSession session = new AnonymousSession(tokenHash, expiresAt);
 
         AnonymousSession saved = repository.save(session);
 
         return new CreatedSession(
                 saved.getId(),
                 token,
-                saved.getExpiresAt()
-        );
+                saved.getExpiresAt());
     }
 
     @Transactional(readOnly = true)
@@ -74,12 +71,10 @@ public class SessionService {
 
     private String hashToken(String token) {
         try {
-            MessageDigest digest =
-                    MessageDigest.getInstance("SHA-256");
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
 
             byte[] hash = digest.digest(
-                    token.getBytes(StandardCharsets.UTF_8)
-            );
+                    token.getBytes(StandardCharsets.UTF_8));
 
             return HexFormat.of().formatHex(hash);
 

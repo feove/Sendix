@@ -1,9 +1,10 @@
 
 package com.sendix.backend.service;
 
-import com.sendix.backend.entity.Transfer;
-import com.sendix.backend.model.TransferStatus;
-import com.sendix.backend.repository.TransferRepository;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -11,10 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.UUID;
+import com.sendix.backend.entity.Transfer;
+import com.sendix.backend.model.TransferStatus;
+import com.sendix.backend.repository.TransferRepository;
 
 @Service
 public class TransferService {
@@ -48,7 +48,9 @@ public class TransferService {
             UUID id,
             String code,
             TransferStatus status,
-            Instant expiresAt
+            Instant expiresAt,
+            boolean senderConfirmed,
+            boolean receiverConfirmed
     ) {}
 
     @Transactional
@@ -79,9 +81,10 @@ public class TransferService {
 
         Transfer saved = repository.save(transfer);
 
-        return toResponse(saved);
+        return toResponse(saved, true);
     }
 
+    
     @Transactional(readOnly = true)
     public TransferResponse getTransfer(
             UUID transferId,
@@ -100,15 +103,22 @@ public class TransferService {
                         "Transfer not found"
                 ));
 
-        if (!transfer.getSenderSessionId().equals(session.getId())) {
+        boolean isSender = transfer.getSenderSessionId()
+                .equals(session.getId());
+
+        boolean isReceiver = session.getId()
+                .equals(transfer.getReceiverSessionId());
+
+        if (!isSender && !isReceiver) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Transfer not found"
             );
         }
 
-        return toResponse(transfer);
+        return toResponse(transfer, isSender);
     }
+
 
     private String generateAvailableCode(Instant now) {
         for (int attempt = 0; attempt < 100; attempt++) {
@@ -137,8 +147,10 @@ public class TransferService {
     }
 
 
-    private TransferResponse toResponse(Transfer transfer) {
-
+    private TransferResponse toResponse(
+            Transfer transfer,
+            boolean isSender
+    ) {
         boolean expired = transfer.getStatus()
                 == TransferStatus.WAITING_FOR_RECEIVER
                 && transfer.isCodeExpired();
@@ -147,7 +159,7 @@ public class TransferService {
                 ? TransferStatus.EXPIRED
                 : transfer.getStatus();
 
-        String code = !expired
+        String code = isSender && !expired
                 && status == TransferStatus.WAITING_FOR_RECEIVER
                 ? transfer.getPairingCode()
                 : null;
@@ -156,7 +168,9 @@ public class TransferService {
                 transfer.getId(),
                 code,
                 status,
-                transfer.getCodeExpiresAt()
+                transfer.getCodeExpiresAt(),
+                transfer.isSenderConfirmed(),
+                transfer.isReceiverConfirmed()
         );
     }
 
@@ -213,5 +227,69 @@ public class TransferService {
                 transfer.getStatus()
         );
     }
+
+
+    public record ConfirmationResponse(
+            UUID transferId,
+            boolean senderConfirmed,
+            boolean receiverConfirmed,
+            TransferStatus status
+    ) {}
+
+    @Transactional
+    public ConfirmationResponse confirmTransfer(
+            UUID transferId,
+            String sessionToken
+    ) {
+        var session = sessionService
+                .findValidSession(sessionToken)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Invalid or expired session"
+                ));
+
+        Transfer transfer = repository.findByIdForUpdate(transferId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Transfer not found"
+                ));
+
+        UUID sessionId = session.getId();
+
+        boolean isSender =
+                transfer.getSenderSessionId().equals(sessionId);
+
+        boolean isReceiver =
+                sessionId.equals(transfer.getReceiverSessionId());
+
+        if (!isSender && !isReceiver) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Transfer not found"
+            );
+        }
+
+        if (transfer.getStatus() != TransferStatus.WAITING_FOR_CONFIRMATION
+                && transfer.getStatus() != TransferStatus.TRANSFERRING) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Transfer is not awaiting confirmation"
+            );
+        }
+
+        if (isSender) {
+            transfer.confirmSender();
+        } else {
+            transfer.confirmReceiver();
+        }
+
+        return new ConfirmationResponse(
+                transfer.getId(),
+                transfer.isSenderConfirmed(),
+                transfer.isReceiverConfirmed(),
+                transfer.getStatus()
+        );
+    }
+
 
 }
