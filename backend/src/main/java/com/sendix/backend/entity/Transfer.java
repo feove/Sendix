@@ -15,6 +15,9 @@ public class Transfer {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Column(name = "receiver_session_id")
+    private UUID receiverSessionId;
+
     @Column(name = "sender_session_id", nullable = false)
     private UUID senderSessionId;
 
@@ -68,6 +71,20 @@ public class Transfer {
 
     public Instant getCodeExpiresAt() {
         return codeExpiresAt;
+    }
+
+    public UUID getReceiverSessionId() {
+        return receiverSessionId;
+    }
+
+    public void pairWith(UUID receiverSessionId) {
+    
+        if (this.receiverSessionId != null) {
+            throw new IllegalStateException("Transfer already paired");
+        }
+
+        this.receiverSessionId = receiverSessionId;
+        this.status = TransferStatus.WAITING_FOR_CONFIRMATION;
     }
 
     public boolean isCodeExpired() {

@@ -2,6 +2,7 @@
 package com.sendix.backend.controller;
 
 import com.sendix.backend.service.TransferService;
+import com.sendix.backend.dto.PairTransferRequest;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,4 +42,20 @@ public class TransferController {
     ) {
         return transferService.getTransfer(id, token);
     }
+
+
+        @PostMapping("/pair")
+        public TransferService.PairResponse pair(
+                @CookieValue(
+                        name = "sendix_session",
+                        required = false
+                ) String token,
+                @RequestBody PairTransferRequest request
+        ) {
+        return transferService.pairTransfer(
+                token,
+                request.code()
+        );
+        }
+
 }

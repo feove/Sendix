@@ -62,6 +62,11 @@ public class TransferService {
                 ));
 
         Instant now = Instant.now();
+        repository.expireOldCodes(
+                TransferStatus.WAITING_FOR_RECEIVER,
+                TransferStatus.EXPIRED,
+                now
+        );
         Instant expiration = now.plus(CODE_DURATION);
 
         String code = generateAvailableCode(now);
@@ -131,17 +136,82 @@ public class TransferService {
         );
     }
 
+
     private TransferResponse toResponse(Transfer transfer) {
 
-        boolean expired = transfer.isCodeExpired();
+        boolean expired = transfer.getStatus()
+                == TransferStatus.WAITING_FOR_RECEIVER
+                && transfer.isCodeExpired();
+
+        TransferStatus status = expired
+                ? TransferStatus.EXPIRED
+                : transfer.getStatus();
+
+        String code = !expired
+                && status == TransferStatus.WAITING_FOR_RECEIVER
+                ? transfer.getPairingCode()
+                : null;
 
         return new TransferResponse(
                 transfer.getId(),
-                expired ? null : transfer.getPairingCode(),
-                expired
-                        ? TransferStatus.EXPIRED
-                        : transfer.getStatus(),
+                code,
+                status,
                 transfer.getCodeExpiresAt()
         );
     }
+
+
+    public record PairResponse(
+            UUID transferId,
+            TransferStatus status
+    ) {}
+
+    @Transactional
+    public PairResponse pairTransfer(
+            String sessionToken,
+            String code
+    ) {
+        var receiver = sessionService
+                .findValidSession(sessionToken)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Invalid or expired session"
+                ));
+
+        if (code == null ||
+                !code.matches("[0-9A-Fa-f]{" + codeLength + "}")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid pairing code format"
+            );
+        }
+
+        Instant now = Instant.now();
+
+        Transfer transfer = repository
+                .findByPairingCodeAndStatusAndCodeExpiresAtAfter(
+                        code.toUpperCase(java.util.Locale.ROOT),
+                        TransferStatus.WAITING_FOR_RECEIVER,
+                        now
+                )
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Code not found or expired"
+                ));
+
+        if (transfer.getSenderSessionId().equals(receiver.getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot pair with your own session"
+            );
+        }
+
+        transfer.pairWith(receiver.getId());
+
+        return new PairResponse(
+                transfer.getId(),
+                transfer.getStatus()
+        );
+    }
+
 }
