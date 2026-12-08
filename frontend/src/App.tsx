@@ -65,6 +65,7 @@ function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo
 
 /* m17-pattern-ui-polish-v3 */
 /* m18-pairing-review-20261208 */
+/* m18-final-polish-20261208 */
 const AUTO_CONFIRM_SECONDS = 8;
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr'], 'en'));
@@ -413,7 +414,6 @@ export default function App() {
 
   function editor() {
     return <section className="surface editorPanel">
-      <p className="eyebrow">{t('editor')}</p>
       {texts.map((value, index) => <div className="editorItem" key={index}>
         <div className="itemHeading"><strong>{t('text')} {index + 1}</strong>
           <button type="button" className="removeMinus" aria-label={`${t('remove')} ${t('text')} ${index + 1}`} title={t('remove')} onClick={() => setTexts(previous => previous.filter((_, i) => i !== index))}><span className="removeMinusGlyph" aria-hidden="true"/></button>
@@ -496,7 +496,7 @@ export default function App() {
         <button className="back" onClick={goHome}><span className="backArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg></span>{t('back')}</button>
         <div className="panelHeading">
           <h1 className="panelTitle">{t(isSender ? 'sendTitle' : 'receiveTitle')}</h1>
-          <button type="button" className={`panelInfoButton ${deviceInfoOpen ? 'panelInfoButtonOpen' : ''}`}
+          {transfer && <button type="button" className={`panelInfoButton ${deviceInfoOpen ? 'panelInfoButtonOpen' : ''}`}
             aria-expanded={deviceInfoOpen} aria-controls="sendix-device-details"
             onClick={() => setDeviceInfoOpen(open => !open)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -504,13 +504,12 @@ export default function App() {
               <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>
             </svg>
             {t('deviceInformation')}
-          </button>
+          </button>}
         </div>
 
         {transfer?.status === 'WAITING_FOR_CONFIRMATION' && <aside className="pairingReviewNotice" role="note">
           <span className="reviewNoticeIcon" aria-hidden="true">ⓘ</span>
           <div><strong>{t('pairingImportant')}</strong><span>{t('reviewDevicesWarning')}</span></div>
-          <button type="button" className="reviewInfoLink" onClick={() => { setDeviceInfoOpen(true); setAutoConfirmPaused(true); }}>{t('deviceInformation')}</button>
         </aside>}
 
         {isSender && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') &&
@@ -521,7 +520,6 @@ export default function App() {
               <PatternWatch seconds={remaining} label={t('secondsLeft', remaining)}/>
             </div> : <>
               <p className="expiredMessage" role="status">{t('pairingExpired')}</p>
-              <p className="muted caption">{t('newCodeHint')}</p>
               <button type="button" className="primary" onClick={clearTransfer}>{t('makeNewPattern')}</button>
             </>}
           </section>}
@@ -549,9 +547,8 @@ export default function App() {
 
         {isSender && (!transfer || transfer.status === 'CANCELLED') &&
           <section className="surface patternPanel">
-            <p className="eyebrow">{t('createPattern')}</p>
+            <p className="eyebrow patternCreateTitle">{t('createPattern')}</p>
             <p className="patternHelp">{t('patternHelp')}</p>
-            <p className="patternOrderHint">{t('patternOrderHint')}</p>
             <PatternGrid value={senderPattern} onChange={setSenderPattern}
               disabled={busy} label={t('createPattern')}/>
             <div className="patternActions">

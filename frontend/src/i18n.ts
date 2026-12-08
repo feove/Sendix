@@ -1,5 +1,6 @@
 export type Language = 'en' | 'fr';
 
+// m18-final-polish-20261208
 export const translations: Record<Language, Record<string, string>> = {
   en: {
     title: 'Sendix — Share files between your devices',
@@ -8,7 +9,7 @@ export const translations: Record<Language, Record<string, string>> = {
     tagline: 'made by feove',
     heroOne: 'A simpler way to', heroTwo: 'share anything.',
     send: 'Send', receive: 'Receive', homeIntro: 'Prepare a package, pair your devices, confirm who you are connecting to, and transfer.',
-    devOnly: 'Development only · Private hotspot testing · Not ready for public Internet use',
+    devOnly: 'By Feove',
     senderDevice: 'SENDER DEVICE', receiverDevice: 'RECEIVER DEVICE', sendTitle: 'Send a package', receiveTitle: 'Receive a package',
     editor: 'PACKAGE EDITOR', text: 'Text', remove: 'Remove', textPlaceholder: 'Paste a note, a URL, or any text…',
     addText: '+ Add text', attachments: 'Attachments · PDF, PNG, JPG, JPEG, WebP, TXT · max 10 MiB each',
@@ -45,7 +46,7 @@ export const translations: Record<Language, Record<string, string>> = {
     sendAgain: 'Send again', newPackage: 'New package', receiveAgain: 'Receive another',
     samePackageHint: 'Send again lets you draw a new pattern with the same local draft.',
     expired: 'Transfer expired. Your local draft is still available.',
-    expiredReceiver: 'Pairing expired or transfer no longer available. Enter another code.',
+    expiredReceiver: 'Pairing expired or transfer no longer available. Draw a new pattern.',
     noItems: 'Package must contain at least one text entry or file.',
     tooManyFiles: 'Maximum {0} attachments.', invalidFile: 'Unsupported or empty file. Choose PDF, PNG, JPG, JPEG, WebP or UTF-8 TXT under 10 MiB.',
     tooLarge: 'Package exceeds 20 MiB.', invalidTexts: 'Each text must contain at most 10,000 characters.',
@@ -53,7 +54,7 @@ export const translations: Record<Language, Record<string, string>> = {
     photoNote: 'Phone photos are supported as JPEG, PNG and WebP.',
     patternLabel: 'YOUR CONNECTION PATTERN', createPattern: 'Draw a connection pattern',
     enterPattern: 'Reproduce the sender’s pattern',
-    patternHelp: 'Connect 6–9 dots. Turn at least twice. You can lift your finger.',
+    patternHelp: 'Connect 6–9 dots. Click or drag between them.',
     clearPattern: 'Reset', patternCount: '{0}/9 dots selected',
     patternInvalid: 'Choose 6–9 different dots with at least two turns.', confirmPattern: 'OK',
     wrongPattern: 'Wrong draw — try again.',
@@ -68,7 +69,7 @@ export const translations: Record<Language, Record<string, string>> = {
     tagline: 'made by feove',
     heroOne: 'Partager devient', heroTwo: 'plus simple.',
     send: 'Envoyer', receive: 'Recevoir', homeIntro: 'Prépare un paquet, associe tes appareils, vérifie la connexion, puis transfère.',
-    devOnly: 'Développement · Test via hotspot privé · Pas encore prêt pour Internet',
+    devOnly: 'By Feove',
     senderDevice: 'APPAREIL EXPÉDITEUR', receiverDevice: 'APPAREIL DESTINATAIRE', sendTitle: 'Envoyer un paquet', receiveTitle: 'Recevoir un paquet',
     editor: 'PRÉPARATION DU PAQUET', text: 'Texte', remove: 'Retirer', textPlaceholder: 'Colle une note, un lien ou un texte…',
     addText: '+ Ajouter un texte', attachments: 'Pièces jointes · PDF, PNG, JPG, JPEG, WebP, TXT · 10 Mio max./fichier',
@@ -105,7 +106,7 @@ export const translations: Record<Language, Record<string, string>> = {
     sendAgain: 'Envoyer à nouveau', newPackage: 'Nouveau paquet', receiveAgain: 'Recevoir un autre paquet',
     samePackageHint: '« Envoyer à nouveau » permet de dessiner un nouveau motif en conservant le brouillon.',
     expired: 'Transfert expiré. Ton brouillon local est conservé.',
-    expiredReceiver: 'Association expirée ou transfert indisponible. Saisis un nouveau code.',
+    expiredReceiver: 'Association expirée ou transfert indisponible. Dessine un nouveau motif.',
     noItems: 'Le paquet doit contenir au moins un texte ou un fichier.',
     tooManyFiles: 'Maximum {0} pièces jointes.', invalidFile: 'Fichier vide ou non pris en charge. Choisis PDF, PNG, JPG, JPEG, WebP ou TXT UTF-8 sous 10 Mio.',
     tooLarge: 'Le paquet dépasse 20 Mio.', invalidTexts: 'Chaque texte est limité à 10 000 caractères.',
@@ -113,7 +114,7 @@ export const translations: Record<Language, Record<string, string>> = {
     photoNote: 'Photos compatibles : JPEG, PNG et WebP.',
     patternLabel: 'MOTIF DE CONNEXION', createPattern: 'Dessine un motif de connexion',
     enterPattern: 'Reproduis le motif de l’expéditeur',
-    patternHelp: 'Relie 6 à 9 points. Tourne au moins deux fois. Tu peux relâcher.',
+    patternHelp: 'Relie 6 à 9 points. Clique ou glisse entre eux.',
     clearPattern: 'Réinitialiser', patternCount: '{0}/9 points sélectionnés',
     patternInvalid: 'Choisis 6 à 9 points différents avec au moins deux changements de direction.', confirmPattern: 'OK',
     wrongPattern: 'Mauvais motif — réessaie.',

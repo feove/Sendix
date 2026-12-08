@@ -12,7 +12,7 @@ checks={
  'device cards hidden initially': 'useState(false)' in app and 'if (!deviceInfoOpen) return null' in app and 'connected && deviceInfoOpen' in app,
  'empty text editor by default': "useState<string[]>([])" in app and "setTexts([]);" in app,
  'centered smaller remove control': 'removeMinusGlyph' in app and 'width: 29px;' in css,
- 'expired sender has reset and disabled OK': 'onClick={clearTransfer}' in app and 'className="primary" disabled>{t(\'confirmPattern\')}' in app and "if (codeExpired) return;" in app,
+ 'expired sender offers new pattern without OK': 'onClick={clearTransfer}' in app and 'makeNewPattern' in app and 'className="primary" disabled>' not in app and "if (codeExpired) return;" in app,
  'wrong pattern warning and auto clear': 'setWrongPatternFlash(true)' in app and 'setReceiverPattern([]);' in app and '2000' in app and 'role="alert"' in app,
  'colored ordered nodes': 'const stepColors' in grid and 'className="patternStepNumber"' in grid and 'step === 0' in grid,
  'translated labels': "deviceInformation: 'Information'" in locale and "deviceInformation: 'Informations'" in locale,

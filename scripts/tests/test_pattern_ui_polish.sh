@@ -14,7 +14,7 @@ checks = {
     'smaller transfer status heading': 'font-size: clamp(15px, 1.45vw, 17px)' in app_css,
     'new pointer gesture extends existing path': 'append(index);' in svg and 'pathRef.current = [];' not in svg and 'onChange([index]);' not in svg,
     'release keeps the pattern': 'drawing.current = false;' in svg and 'setCursor(null)' in svg,
-    'simplified English and French instructions': 'You can lift your finger.' in i18n and 'Tu peux relâcher.' in i18n,
+    'simplified English and French instructions': 'Connect 6–9 dots. Click or drag between them.' in i18n and 'Relie 6 à 9 points. Clique ou glisse entre eux.' in i18n,
     'crisp solid nodes': 'M17 crisp gesture dots v3' in svg_css and 'opacity: 1;' in svg_css,
     'Information button unchanged': 'aria-expanded={deviceInfoOpen}' in app,
 }

@@ -689,8 +689,12 @@ h1 {
 .copyIconButton:hover, .copyIconButton:focus-visible { background:var(--surface-alt); color:var(--text); }
 .copyIconButton.copied { color:var(--success); }
 .copyIconButton:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-.patternPreviewRow { width:100%; display:flex; align-items:center; justify-content:center; gap:16px; flex-wrap:wrap; }
-.patternPreviewRow .patternGridWrap { margin:0; width:min(100%,230px); }
+/* m18-final-polish-20261208 */
+/* Equal side tracks center the grid; the watch sits between it and the right edge. */
+.patternPreviewRow { width:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,230px) minmax(0,1fr); align-items:center; column-gap:8px; }
+.patternPreviewRow .patternGridWrap { grid-column:2; width:100%; margin:0; }
+.patternPreviewRow .patternWatch { grid-column:3; justify-self:center; width:min(104px,100%); height:auto; aspect-ratio:1; flex:none; }
+.patternCreateTitle { font-size:14px; font-weight:800; letter-spacing:.075em; }
 .patternWatch { position:relative; width:104px; height:104px; display:grid; place-items:center; flex:0 0 104px; }
 .patternWatchSvg { width:100%; height:100%; transform:rotate(0deg); }
 .patternWatchTrack, .patternWatchFill { fill:none; stroke-width:6; }
@@ -705,9 +709,6 @@ h1 {
 .pairingReviewNotice > div { flex:1 1 200px; display:flex; flex-direction:column; gap:2px; }
 .pairingReviewNotice strong { color:var(--text); font-size:12px; }
 .pairingReviewNotice span:not(.reviewNoticeIcon) { color:var(--muted); font-size:12px; line-height:1.4; }
-.reviewInfoLink { appearance:none; border:1px solid var(--border); background:var(--surface); padding:7px 10px; border-radius:9px;
-  cursor:pointer; color:var(--text); font-size:12px; font-weight:700; }
-.reviewInfoLink:hover { color:var(--primary); border-color:var(--primary); }
 .autoConfirmPanel { display:flex; flex-direction:column; gap:8px; margin-top:22px; padding:12px 13px;
   border-radius:12px; border:1px solid var(--border); background:var(--surface-alt); }
 .autoConfirmHeading { display:flex; gap:10px; align-items:center; justify-content:space-between; color:var(--text); font-size:13px; }
@@ -717,9 +718,9 @@ h1 {
 .autoConfirmPause { align-self:flex-start; appearance:none; background:transparent; border:0; padding:2px 0; color:var(--muted);
   font-size:12px; text-decoration:underline; cursor:pointer; }
 .autoConfirmPause:hover { color:var(--text); }
-@media (max-width:410px) {
-  .patternWatch { width:86px; height:86px; flex-basis:86px; }
-  .patternWatchFace strong { font-size:26px; }
-  .patternPreviewRow { gap:10px; }
-  .patternPreviewRow .patternGridWrap { width:min(100%,220px); }
+@media (max-width:560px) {
+  .patternPreviewRow { grid-template-columns:minmax(0,1fr) minmax(0,min(55vw,210px)) minmax(0,1fr); column-gap:4px; }
+  .patternPreviewRow .patternWatch { width:min(74px,100%); }
+  .patternWatchFace strong { font-size:clamp(17px,5vw,25px); }
+  .patternWatchFace span { font-size:10px; }
 }
