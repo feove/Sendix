@@ -29,16 +29,28 @@ public class RetentionPolicy {
         uploading = Duration.ofSeconds(uploadingSeconds);
     }
 
-    public Duration available() { return available; }
-    public Duration abandoned() { return abandoned; }
-    public Duration pairing() { return pairing; }
-    public Duration uploading() { return uploading; }
+    public Duration available() {
+        return available;
+    }
+
+    public Duration abandoned() {
+        return abandoned;
+    }
+
+    public Duration pairing() {
+        return pairing;
+    }
+
+    public Duration uploading() {
+        return uploading;
+    }
 
     public boolean isExpired(Transfer transfer) {
         TransferStatus status = transfer.getStatus();
         Instant expiresAt;
         if (status == TransferStatus.AVAILABLE) {
-            if (transfer.getCompletedAt() == null) return true;
+            if (transfer.getCompletedAt() == null)
+                return true;
             expiresAt = transfer.getCompletedAt().plus(available);
         } else if (status == TransferStatus.WAITING_FOR_CONFIRMATION) {
             expiresAt = transfer.getCreatedAt().plus(pairing);

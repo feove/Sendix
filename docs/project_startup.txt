@@ -1,12 +1,15 @@
 SENDIX - LOCAL DEVELOPMENT STARTUP
 
-#Quick Run
+#Run Backend
 
 source scripts/env.sh
 docker compose up -d
 
+./scripts/check_env.sh
 cd backend
 ./mvnw clean spring-boot:run
+
+#Run Frontend
 
 
 Requirements:

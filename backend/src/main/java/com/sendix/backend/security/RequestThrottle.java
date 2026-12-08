@@ -4,7 +4,10 @@ import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Bounded, synchronized fixed-window limiter. Intentionally per-JVM for single-instance hosting. */
+/**
+ * Bounded, synchronized fixed-window limiter. Intentionally per-JVM for
+ * single-instance hosting.
+ */
 public final class RequestThrottle {
     private static final long WINDOW_MILLIS = 60_000L;
     private static final int MAX_KEYS = 20_000;

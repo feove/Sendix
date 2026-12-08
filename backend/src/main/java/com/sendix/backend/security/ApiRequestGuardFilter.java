@@ -17,7 +17,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-/** Browser write-request guard and bounded, server-side abuse limits for a single Render instance. */
+/**
+ * Browser write-request guard and bounded, server-side abuse limits for a
+ * single Render instance.
+ */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ApiRequestGuardFilter extends OncePerRequestFilter {
@@ -25,7 +28,7 @@ public class ApiRequestGuardFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                    FilterChain chain) throws ServletException, IOException {
+            FilterChain chain) throws ServletException, IOException {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("X-Frame-Options", "DENY");
         response.setHeader("Referrer-Policy", "no-referrer");
@@ -53,8 +56,10 @@ public class ApiRequestGuardFilter extends OncePerRequestFilter {
             return;
         }
 
-        // SameSite=Strict session cookies already exist. Also reject cross-origin browser writes,
-        // including malicious sibling subdomains; header-less curl and backend clients still work.
+        // SameSite=Strict session cookies already exist. Also reject cross-origin
+        // browser writes,
+        // including malicious sibling subdomains; header-less curl and backend clients
+        // still work.
         if (!passesBrowserOriginChecks(request)) {
             respond(response, HttpServletResponse.SC_FORBIDDEN, "Cross-origin write request blocked");
             return;
@@ -78,7 +83,8 @@ public class ApiRequestGuardFilter extends OncePerRequestFilter {
                 && (session == null || throttle.allow("session:" + prefix + ':' + session, rule.sessionLimit));
     }
 
-    private record Rule(String scope, int globalLimit, int remoteLimit, int sessionLimit) {}
+    private record Rule(String scope, int globalLimit, int remoteLimit, int sessionLimit) {
+    }
 
     private static Rule ruleFor(String path, String method) {
         if ("POST".equals(method) && "/api/sessions".equals(path)) {
@@ -118,20 +124,22 @@ public class ApiRequestGuardFilter extends OncePerRequestFilter {
             return source.getHost() != null && target.getHost() != null
                     && source.getHost().equalsIgnoreCase(target.getHost())
                     && normalizePort(source.getPort(), scheme) == normalizePort(target.getPort(),
-                    "https".equalsIgnoreCase(scheme) ? "https" : "http");
+                            "https".equalsIgnoreCase(scheme) ? "https" : "http");
         } catch (IllegalArgumentException ex) {
             return false;
         }
     }
 
     private static int normalizePort(int port, String scheme) {
-        if (port != -1) return port;
+        if (port != -1)
+            return port;
         return "https".equalsIgnoreCase(scheme) ? 443 : 80;
     }
 
     private static String sessionFingerprint(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
-        if (cookies == null) return null;
+        if (cookies == null)
+            return null;
         for (Cookie cookie : cookies) {
             if ("sendix_session".equals(cookie.getName()) && cookie.getValue() != null) {
                 try {

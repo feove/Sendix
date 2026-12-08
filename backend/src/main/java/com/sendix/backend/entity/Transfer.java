@@ -41,7 +41,8 @@ public class Transfer {
     @Column(name = "receiver_confirmed", nullable = false)
     private boolean receiverConfirmed;
 
-    protected Transfer() {}
+    protected Transfer() {
+    }
 
     public Transfer(UUID senderSessionId, String pairingCode, Instant codeExpiresAt) {
         this.senderSessionId = senderSessionId;
@@ -51,18 +52,49 @@ public class Transfer {
         this.codeExpiresAt = codeExpiresAt;
     }
 
-    public UUID getId() { return id; }
-    public UUID getSenderSessionId() { return senderSessionId; }
-    public UUID getReceiverSessionId() { return receiverSessionId; }
-    public String getPairingCode() { return pairingCode; }
-    public TransferStatus getStatus() { return status; }
-    public Instant getCreatedAt() { return createdAt; }
-    public Instant getCodeExpiresAt() { return codeExpiresAt; }
-    public Instant getCompletedAt() { return completedAt; }
-    public boolean isSenderConfirmed() { return senderConfirmed; }
-    public boolean isReceiverConfirmed() { return receiverConfirmed; }
+    public UUID getId() {
+        return id;
+    }
 
-    public boolean isCodeExpired() { return !Instant.now().isBefore(codeExpiresAt); }
+    public UUID getSenderSessionId() {
+        return senderSessionId;
+    }
+
+    public UUID getReceiverSessionId() {
+        return receiverSessionId;
+    }
+
+    public String getPairingCode() {
+        return pairingCode;
+    }
+
+    public TransferStatus getStatus() {
+        return status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getCodeExpiresAt() {
+        return codeExpiresAt;
+    }
+
+    public Instant getCompletedAt() {
+        return completedAt;
+    }
+
+    public boolean isSenderConfirmed() {
+        return senderConfirmed;
+    }
+
+    public boolean isReceiverConfirmed() {
+        return receiverConfirmed;
+    }
+
+    public boolean isCodeExpired() {
+        return !Instant.now().isBefore(codeExpiresAt);
+    }
 
     public void pairWith(UUID receiverSessionId) {
         if (this.receiverSessionId != null || status != TransferStatus.WAITING_FOR_RECEIVER) {
@@ -83,7 +115,8 @@ public class Transfer {
     }
 
     private void updateConfirmationStatus() {
-        if (senderConfirmed && receiverConfirmed) this.status = TransferStatus.TRANSFERRING;
+        if (senderConfirmed && receiverConfirmed)
+            this.status = TransferStatus.TRANSFERRING;
     }
 
     public void markAvailable() {

@@ -39,43 +39,47 @@ public class ExpirationCleanupService {
         Instant pairedCutoff = now.minus(policy.pairing());
         Instant uploadingCutoff = now.minus(policy.uploading());
 
-        // Lock the selected transfers so concurrent uploads cannot update them while deleting.
+        // Lock the selected transfers so concurrent uploads cannot update them while
+        // deleting.
         List<UUID> expired = jdbc.query("""
-            SELECT id FROM transfers
-            WHERE (status = 'AVAILABLE' AND (completed_at IS NULL OR completed_at <= ?))
-               OR (status IN ('WAITING_FOR_RECEIVER', 'EXPIRED', 'CANCELLED') AND created_at <= ?)
-               OR (status = 'WAITING_FOR_CONFIRMATION' AND created_at <= ?)
-               OR (status = 'TRANSFERRING' AND created_at <= ?)
-            ORDER BY created_at
-            LIMIT 100
-            FOR UPDATE SKIP LOCKED
-            """, (rs, rowNum) -> rs.getObject("id", UUID.class),
-            Timestamp.from(availableCutoff), Timestamp.from(abandonedCutoff),
-            Timestamp.from(pairedCutoff), Timestamp.from(uploadingCutoff));
+                SELECT id FROM transfers
+                WHERE (status = 'AVAILABLE' AND (completed_at IS NULL OR completed_at <= ?))
+                   OR (status IN ('WAITING_FOR_RECEIVER', 'EXPIRED', 'CANCELLED') AND created_at <= ?)
+                   OR (status = 'WAITING_FOR_CONFIRMATION' AND created_at <= ?)
+                   OR (status = 'TRANSFERRING' AND created_at <= ?)
+                ORDER BY created_at
+                LIMIT 100
+                FOR UPDATE SKIP LOCKED
+                """, (rs, rowNum) -> rs.getObject("id", UUID.class),
+                Timestamp.from(availableCutoff), Timestamp.from(abandonedCutoff),
+                Timestamp.from(pairedCutoff), Timestamp.from(uploadingCutoff));
 
         List<String> keys = new ArrayList<>();
         for (UUID id : expired) {
             keys.addAll(jdbc.query(
-                "SELECT storage_key FROM transfer_items WHERE transfer_id = ? AND storage_key IS NOT NULL",
-                (rs, n) -> rs.getString(1), id));
+                    "SELECT storage_key FROM transfer_items WHERE transfer_id = ? AND storage_key IS NOT NULL",
+                    (rs, n) -> rs.getString(1), id));
             jdbc.update("DELETE FROM transfer_items WHERE transfer_id = ?", id);
             jdbc.update("DELETE FROM transfers WHERE id = ?", id);
         }
 
-        // Expired sessions that are still referenced by live transfers must not be removed.
+        // Expired sessions that are still referenced by live transfers must not be
+        // removed.
         int sessionsDeleted = jdbc.update("""
-            DELETE FROM anonymous_sessions s
-            WHERE s.expires_at <= ?
-              AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.sender_session_id = s.id)
-              AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.receiver_session_id = s.id)
-            """, Timestamp.from(now));
+                DELETE FROM anonymous_sessions s
+                WHERE s.expires_at <= ?
+                  AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.sender_session_id = s.id)
+                  AND NOT EXISTS (SELECT 1 FROM transfers t WHERE t.receiver_session_id = s.id)
+                """, Timestamp.from(now));
 
         if (!keys.isEmpty()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() {
+                @Override
+                public void afterCommit() {
                     for (String key : keys) {
-                        try { files.delete(key); }
-                        catch (IOException | IllegalArgumentException e) {
+                        try {
+                            files.delete(key);
+                        } catch (IOException | IllegalArgumentException e) {
                             log.warn("Unable to delete stored attachment {} (orphan sweep can retry)", key, e);
                         }
                     }
@@ -88,8 +92,10 @@ public class ExpirationCleanupService {
         }
     }
 
-    // Retry deletion of unreferenced files, including files left behind by a failed upload.
-    // Ten-minute grace period avoids deleting files whose upload transaction is still committing.
+    // Retry deletion of unreferenced files, including files left behind by a failed
+    // upload.
+    // Ten-minute grace period avoids deleting files whose upload transaction is
+    // still committing.
     @Scheduled(fixedDelayString = "${sendix.cleanup.orphan-interval-ms:600000}")
     public void sweepOrphanFiles() {
         try {

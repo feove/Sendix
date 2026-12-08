@@ -47,8 +47,7 @@ public class TransferService {
             SessionService sessionService,
             FileStorageService fileStorageService,
             RetentionPolicy retentionPolicy,
-            @Value("${sendix.transfer.code-length:12}") int codeLength
-    ) {
+            @Value("${sendix.transfer.code-length:12}") int codeLength) {
         if (codeLength < 10 || codeLength > 12) {
             throw new IllegalArgumentException("Pairing code length must be between 10 and 12");
         }
@@ -61,19 +60,33 @@ public class TransferService {
     }
 
     public record TransferResponse(UUID id, String code, TransferStatus status,
-                                   Instant expiresAt, boolean senderConfirmed, boolean receiverConfirmed) {}
-    public record PairResponse(UUID transferId, TransferStatus status) {}
+            Instant expiresAt, boolean senderConfirmed, boolean receiverConfirmed) {
+    }
+
+    public record PairResponse(UUID transferId, TransferStatus status) {
+    }
+
     public record ConfirmationResponse(UUID transferId, boolean senderConfirmed,
-                                       boolean receiverConfirmed, TransferStatus status) {}
-    public record TextItemResponse(UUID id, String text, Instant createdAt) {}
-    public record TextPackageResponse(UUID transferId, List<TextItemResponse> items) {}
-    public record PackageResponse(UUID transferId, TransferStatus status, int itemCount) {}
-    public record AttachmentDownload(String filename, String mediaType, byte[] contents) {}
+            boolean receiverConfirmed, TransferStatus status) {
+    }
+
+    public record TextItemResponse(UUID id, String text, Instant createdAt) {
+    }
+
+    public record TextPackageResponse(UUID transferId, List<TextItemResponse> items) {
+    }
+
+    public record PackageResponse(UUID transferId, TransferStatus status, int itemCount) {
+    }
+
+    public record AttachmentDownload(String filename, String mediaType, byte[] contents) {
+    }
 
     private UUID requireSession(String token) {
         return sessionService.findValidSession(token)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
-                        "Invalid or expired session")).getId();
+                        "Invalid or expired session"))
+                .getId();
     }
 
     private Transfer requireTransferForSender(UUID id, UUID sessionId) {
@@ -135,7 +148,8 @@ public class TransferService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         boolean sender = transfer.getSenderSessionId().equals(sessionId);
         boolean receiver = sessionId.equals(transfer.getReceiverSessionId());
-        if (!sender && !receiver) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!sender && !receiver)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         requireNotExpired(transfer);
         return toResponse(transfer, sender);
     }
@@ -160,19 +174,27 @@ public class TransferService {
 
     @Transactional
     public ConfirmationResponse confirmTransfer(UUID transferId, String sessionToken) {
+
         UUID sessionId = requireSession(sessionToken);
+
         Transfer transfer = repository.findByIdForUpdate(transferId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+
         boolean sender = transfer.getSenderSessionId().equals(sessionId);
         boolean receiver = sessionId.equals(transfer.getReceiverSessionId());
-        if (!sender && !receiver) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+
+        if (!sender && !receiver)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         requireNotExpired(transfer);
         if (transfer.getStatus() != TransferStatus.WAITING_FOR_CONFIRMATION
                 && transfer.getStatus() != TransferStatus.TRANSFERRING) {
+
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Not awaiting confirmation");
         }
-        if (sender) transfer.confirmSender();
-        else transfer.confirmReceiver();
+        if (sender)
+            transfer.confirmSender();
+        else
+            transfer.confirmReceiver();
         return new ConfirmationResponse(transfer.getId(), transfer.isSenderConfirmed(),
                 transfer.isReceiverConfirmed(), transfer.getStatus());
     }
@@ -252,7 +274,7 @@ public class TransferService {
                 mediaType = "application/pdf";
             } else if (lower.endsWith(".png") && data.length >= 8
                     && Arrays.equals(Arrays.copyOf(data, 8),
-                    new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10})) {
+                            new byte[] { (byte) 137, 80, 78, 71, 13, 10, 26, 10 })) {
                 mediaType = "image/png";
             } else if ((lower.endsWith(".jpg") || lower.endsWith(".jpeg"))
                     && isJpeg(data)) {
@@ -280,8 +302,8 @@ public class TransferService {
         }
     }
 
-
-    // Lightweight format signatures. These are not full image decoders or malware scans.
+    // Lightweight format signatures. These are not full image decoders or malware
+    // scans.
     private boolean isJpeg(byte[] data) {
         return data.length >= 4
                 && (data[0] & 0xff) == 0xff && (data[1] & 0xff) == 0xd8
@@ -297,7 +319,9 @@ public class TransferService {
     }
 
     private boolean isUtf8Text(byte[] bytes) {
-        for (byte b : bytes) if (b == 0) return false;
+        for (byte b : bytes)
+            if (b == 0)
+                return false;
         try {
             StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
@@ -357,6 +381,7 @@ public class TransferService {
         return new AttachmentResponse(item.getId(), item.getOriginalFilename(),
                 item.getMediaType(), item.getSizeBytes());
     }
+
     private TextItemResponse toTextItemResponse(TransferItem item) {
         return new TextItemResponse(item.getId(), item.getTextContent(), item.getCreatedAt());
     }
@@ -368,7 +393,8 @@ public class TransferService {
                 builder.append(HEX.charAt(random.nextInt(HEX.length())));
             }
             String code = builder.toString();
-            if (!repository.existsByPairingCodeAndCodeExpiresAtAfter(code, now)) return code;
+            if (!repository.existsByPairingCodeAndCodeExpiresAtAfter(code, now))
+                return code;
         }
         throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "No pairing code currently available");
@@ -379,7 +405,8 @@ public class TransferService {
                 && transfer.isCodeExpired();
         TransferStatus status = expired ? TransferStatus.EXPIRED : transfer.getStatus();
         String code = isSender && !expired && status == TransferStatus.WAITING_FOR_RECEIVER
-                ? transfer.getPairingCode() : null;
+                ? transfer.getPairingCode()
+                : null;
         return new TransferResponse(transfer.getId(), code, status, transfer.getCodeExpiresAt(),
                 transfer.isSenderConfirmed(), transfer.isReceiverConfirmed());
     }

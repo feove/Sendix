@@ -18,7 +18,7 @@ public class DeviceInfoService {
     private final RetentionPolicy retention;
 
     public DeviceInfoService(JdbcTemplate jdbc, TransferRepository transfers,
-                             SessionService sessions, RetentionPolicy retention) {
+            SessionService sessions, RetentionPolicy retention) {
         this.jdbc = jdbc;
         this.transfers = transfers;
         this.sessions = sessions;
@@ -26,10 +26,14 @@ public class DeviceInfoService {
     }
 
     public record DeviceInfo(String deviceType, String browser, String operatingSystem,
-                             String timezone, String locationLabel) {}
-    public record DevicePair(DeviceInfo sender, DeviceInfo receiver) {}
+            String timezone, String locationLabel) {
+    }
 
-    private record Access(Transfer transfer, UUID sessionId) {}
+    public record DevicePair(DeviceInfo sender, DeviceInfo receiver) {
+    }
+
+    private record Access(Transfer transfer, UUID sessionId) {
+    }
 
     private Access requireParticipant(UUID id, String token) {
         UUID sessionId = sessions.findValidSession(token)
@@ -59,25 +63,28 @@ public class DeviceInfoService {
     @Transactional
     public DevicePair publish(UUID id, String token, DeviceInfo data) {
         Access a = requireParticipant(id, token);
-        if (data == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (data == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         String type = required(data.deviceType(), 24);
         String browser = required(data.browser(), 40);
         String os = required(data.operatingSystem(), 40);
         String timezone = required(data.timezone(), 80);
         String location = data.locationLabel();
-        if (location != null && !location.isBlank()) location = required(location, 80);
-        else location = null;
+        if (location != null && !location.isBlank())
+            location = required(location, 80);
+        else
+            location = null;
         jdbc.update("""
-            INSERT INTO transfer_device_info
-                (transfer_id, session_id, device_type, browser, operating_system, timezone, location_label)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (transfer_id, session_id) DO UPDATE SET
-                device_type = EXCLUDED.device_type,
-                browser = EXCLUDED.browser,
-                operating_system = EXCLUDED.operating_system,
-                timezone = EXCLUDED.timezone,
-                location_label = EXCLUDED.location_label
-            """, id, a.sessionId(), type, browser, os, timezone, location);
+                INSERT INTO transfer_device_info
+                    (transfer_id, session_id, device_type, browser, operating_system, timezone, location_label)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (transfer_id, session_id) DO UPDATE SET
+                    device_type = EXCLUDED.device_type,
+                    browser = EXCLUDED.browser,
+                    operating_system = EXCLUDED.operating_system,
+                    timezone = EXCLUDED.timezone,
+                    location_label = EXCLUDED.location_label
+                """, id, a.sessionId(), type, browser, os, timezone, location);
         return readPair(a.transfer());
     }
 
@@ -87,13 +94,14 @@ public class DeviceInfoService {
     }
 
     private DeviceInfo getOne(UUID transferId, UUID sessionId) {
-        if (sessionId == null) return null;
+        if (sessionId == null)
+            return null;
         return jdbc.query("""
-            SELECT device_type, browser, operating_system, timezone, location_label
-              FROM transfer_device_info WHERE transfer_id = ? AND session_id = ?
-            """, rs -> rs.next() ? new DeviceInfo(
-                    rs.getString(1), rs.getString(2), rs.getString(3),
-                    rs.getString(4), rs.getString(5)) : null, transferId, sessionId);
+                SELECT device_type, browser, operating_system, timezone, location_label
+                  FROM transfer_device_info WHERE transfer_id = ? AND session_id = ?
+                """, rs -> rs.next() ? new DeviceInfo(
+                rs.getString(1), rs.getString(2), rs.getString(3),
+                rs.getString(4), rs.getString(5)) : null, transferId, sessionId);
     }
 
     private DevicePair readPair(Transfer t) {
