@@ -2,15 +2,22 @@ SENDIX - LOCAL DEVELOPMENT STARTUP
 
 #Run Backend
 
+cd ~/Documents/projects/java/sendix
 source scripts/env.sh
+unset DB_URL DB_USER SENDIX_RETENTION_AVAILABLE_SECONDS SENDIX_CLEANUP_INTERVAL_MS SENDIX_ORPHAN_INTERVAL_MS
+export SPRING_PROFILES_ACTIVE=dev
+export SENDIX_CODE_LENGTH=2
+export SESSION_COOKIE_SECURE=false
+export SENDIX_STORAGE_MODE=local
 docker compose up -d
-
-./scripts/check_env.sh
 cd backend
 ./mvnw clean spring-boot:run
 
 #Run Frontend
 
+cd frontend
+npm ci
+npm run dev -- --host 0.0.0.0
 
 Requirements:
 - Java JDK 21 or newer (currently using JDK 25)
