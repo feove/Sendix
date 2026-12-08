@@ -435,7 +435,7 @@ export default function App() {
         {!transfer && !isSender && <form className="surface" onSubmit={event => { event.preventDefault(); pair(); }}>
           <label htmlFor="pairing" className="fieldLabel">{t('enterCode')}</label>
           <input id="pairing" className="pairingInput" value={pairingCode} required autoComplete="off"
-            onChange={event => setPairingCode(event.target.value.toUpperCase())} maxLength={12} placeholder="A1B2C3D4E5F6"/>
+            onChange={event => setPairingCode(event.target.value.toUpperCase())} maxLength={12} placeholder={import.meta.env.DEV ? "A9" : "A1B2C3D4E5F6"}/>
           <button className="primary" disabled={busy || !ready}>{busy ? t('connectingDevices') : t('connect')}</button>
         </form>}
 

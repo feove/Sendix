@@ -7,6 +7,8 @@ import com.sendix.backend.model.TransferStatus;
 import com.sendix.backend.repository.TransferItemRepository;
 import com.sendix.backend.repository.TransferRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,9 +49,15 @@ public class TransferService {
             SessionService sessionService,
             FileStorageService fileStorageService,
             RetentionPolicy retentionPolicy,
-            @Value("${sendix.transfer.code-length:12}") int codeLength) {
-        if (codeLength < 10 || codeLength > 12) {
-            throw new IllegalArgumentException("Pairing code length must be between 10 and 12");
+            @Value("${sendix.transfer.code-length:12}") int codeLength,
+            Environment environment) {
+        // Short codes are intentionally available only in explicit local development.
+        boolean localDevCode = codeLength == 2
+                && environment.acceptsProfiles(Profiles.of("dev"))
+                && !environment.getProperty("sendix.cookie.secure", Boolean.class, true);
+        if (!localDevCode && (codeLength < 10 || codeLength > 12)) {
+            throw new IllegalArgumentException(
+                    "Pairing code length must be 10-12, or 2 with dev profile and insecure local cookies");
         }
         this.repository = repository;
         this.itemRepository = itemRepository;
