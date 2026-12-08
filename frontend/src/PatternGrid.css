@@ -67,3 +67,12 @@
   opacity: 1;
   filter: none;
 }
+
+
+/* M18 successful gesture highlight, overriding per-segment color styles. */
+.patternGridSuccess { border-color:var(--success); }
+.patternGridSuccess .patternTrace,
+.patternGridSuccess .patternTail { stroke:var(--success) !important; }
+.patternGridSuccess .patternSelected { fill:var(--success) !important; stroke:var(--success) !important; }
+.patternGridSuccess .patternStartRing { stroke:var(--success) !important; }
+.patternSuccess { color:var(--success); font-weight:800; font-size:14px; margin:3px 0; text-align:center; }

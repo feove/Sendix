@@ -36,6 +36,21 @@ function WaitingDots() {
   </span>;
 }
 
+/** Visual 60-second countdown; the transfer expiry remains enforced by Spring Boot. */
+function PatternWatch({ seconds, label }: { seconds: number; label: string }) {
+  const circumference = 2 * Math.PI * 36;
+  const bounded = Math.min(60, Math.max(0, seconds));
+  return <div className="patternWatch" role="timer" aria-label={label}>
+    <svg className="patternWatchSvg" viewBox="0 0 100 100" aria-hidden="true">
+      <circle className="patternWatchTrack" cx="50" cy="50" r="36"/>
+      <circle className="patternWatchFill" cx="50" cy="50" r="36"
+        strokeDasharray={circumference} strokeDashoffset={circumference * (1 - bounded / 60)}
+        transform="rotate(-90 50 50)"/>
+    </svg>
+    <div className="patternWatchFace"><strong>{bounded}</strong><span>s</span></div>
+  </div>;
+}
+
 function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo | null; language: Language }) {
   const t = (key: string, ...args: (number | string)[]) => translate(language, key, ...args);
   return <div className="deviceCard">
@@ -49,6 +64,8 @@ function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo
 }
 
 /* m17-pattern-ui-polish-v3 */
+/* m18-pairing-review-20261208 */
+const AUTO_CONFIRM_SECONDS = 8;
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr'], 'en'));
   const [theme, setTheme] = useState<Theme>(() => readPreference<Theme>('sendix-theme', ['light', 'dark'], 'light'));
@@ -61,6 +78,9 @@ export default function App() {
   const [receiverPattern, setReceiverPattern] = useState<number[]>([]);
   const [deviceInfoOpen, setDeviceInfoOpen] = useState(false);
   const [wrongPatternFlash, setWrongPatternFlash] = useState(false);
+  const [correctPatternFlash, setCorrectPatternFlash] = useState(false);
+  const [autoConfirmPaused, setAutoConfirmPaused] = useState(false);
+  const [autoConfirmRemaining, setAutoConfirmRemaining] = useState(AUTO_CONFIRM_SECONDS);
   const retryTimerRef = useRef<number | null>(null)
   const [texts, setTexts] = useState<string[]>([]);
   const [files, setFiles] = useState<File[]>([]);
@@ -176,6 +196,9 @@ export default function App() {
       retryTimerRef.current = null;
     }
     setWrongPatternFlash(false);
+    setCorrectPatternFlash(false);
+    setAutoConfirmPaused(false);
+    setAutoConfirmRemaining(AUTO_CONFIRM_SECONDS);
     setDeviceInfoOpen(false);
     setTransfer(null);
     setDevices(emptyPair);
@@ -247,6 +270,10 @@ export default function App() {
         throw e; // 429 rate limiting and network errors must still be displayed.
       }
       setWrongPatternFlash(false);
+      // Let the receiver see the successful green drawing for one second.
+      setCorrectPatternFlash(true);
+      await new Promise<void>(resolve => { window.setTimeout(resolve, 1000); });
+      setCorrectPatternFlash(false);
       setTransfer(await getTransfer(result.transferId));
       window.scrollTo({ top: 0, behavior: 'smooth' });
       setDevices(await publishDevice(result.transferId, detectDevice('')));
@@ -289,12 +316,33 @@ export default function App() {
   const isSender = mode === 'send';
   const mineConfirmed = transfer ? (isSender ? transfer.senderConfirmed : transfer.receiverConfirmed) : false;
   const connected = transfer && ['WAITING_FOR_CONFIRMATION', 'TRANSFERRING', 'AVAILABLE'].includes(transfer.status);
+  const canAutoConfirm = transfer?.status === 'WAITING_FOR_CONFIRMATION'
+    && !mineConfirmed && !autoConfirmPaused && Boolean(devices.sender && devices.receiver);
   const remaining = transfer?.expiresAt
     ? Math.max(0, Math.ceil((Date.parse(transfer.expiresAt) - clock) / 1000)) : 0;
   const codeExpired = isSender && transfer && (
     transfer.status === 'EXPIRED'
     || (transfer.status === 'WAITING_FOR_RECEIVER' && remaining === 0)
   );
+
+  // Each side separately confirms only after a visible review period.
+  useEffect(() => {
+    if (!canAutoConfirm || !transfer?.id) return;
+    const id = transfer.id;
+    const started = Date.now();
+    setAutoConfirmRemaining(AUTO_CONFIRM_SECONDS);
+    const ticker = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - started) / 1000);
+      setAutoConfirmRemaining(Math.max(0, AUTO_CONFIRM_SECONDS - elapsed));
+    }, 200);
+    const timer = window.setTimeout(() => {
+      void run(async () => {
+        await confirmTransfer(id);
+        setTransfer(await getTransfer(id));
+      });
+    }, AUTO_CONFIRM_SECONDS * 1000);
+    return () => { window.clearTimeout(timer); window.clearInterval(ticker); };
+  }, [canAutoConfirm, transfer?.id]); // run uses stable React state setters; read id captured above.
 
   function finish() {
     if (!transfer || !canSend) return;
@@ -459,19 +507,22 @@ export default function App() {
           </button>
         </div>
 
+        {transfer?.status === 'WAITING_FOR_CONFIRMATION' && <aside className="pairingReviewNotice" role="note">
+          <span className="reviewNoticeIcon" aria-hidden="true">ⓘ</span>
+          <div><strong>{t('pairingImportant')}</strong><span>{t('reviewDevicesWarning')}</span></div>
+          <button type="button" className="reviewInfoLink" onClick={() => { setDeviceInfoOpen(true); setAutoConfirmPaused(true); }}>{t('deviceInformation')}</button>
+        </aside>}
+
         {isSender && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') &&
           <section className="surface codeBox patternPanel patternSenderPreview">
             <p className="eyebrow">{t('patternLabel')}</p>
-            {!codeExpired ? <>
+            {!codeExpired ? <div className="patternPreviewRow">
               <PatternGrid value={senderPattern} onChange={() => {}} disabled label={t('patternLabel')}/>
-              <p className="muted codeHint">{t('patternValid', remaining)}</p>
-            </> : <>
+              <PatternWatch seconds={remaining} label={t('secondsLeft', remaining)}/>
+            </div> : <>
               <p className="expiredMessage" role="status">{t('pairingExpired')}</p>
               <p className="muted caption">{t('newCodeHint')}</p>
-              <div className="patternActions">
-                <button type="button" className="outlineButton" onClick={clearTransfer}>{t('clearPattern')}</button>
-                <button type="button" className="primary" disabled>{t('confirmPattern')}</button>
-              </div>
+              <button type="button" className="primary" onClick={clearTransfer}>{t('makeNewPattern')}</button>
             </>}
           </section>}
 
@@ -480,7 +531,8 @@ export default function App() {
           <label className="fieldLabel">{t('enterPattern')}</label>
           <p className="patternHelp">{t('patternHelp')}</p>
           <PatternGrid value={receiverPattern} onChange={path => { setReceiverPattern(path); setError(''); }}
-            disabled={busy || wrongPatternFlash} invalid={wrongPatternFlash} label={t('enterPattern')}/>
+            disabled={busy || wrongPatternFlash || correctPatternFlash}
+            invalid={wrongPatternFlash} success={correctPatternFlash} label={t('enterPattern')}/>
           <div className="patternActions">
             <button type="button" className="outlineButton" onClick={() => setReceiverPattern([])}
               disabled={busy || wrongPatternFlash || receiverPattern.length === 0}>{t('clearPattern')}</button>
@@ -489,6 +541,7 @@ export default function App() {
             </button>
           </div>
           {wrongPatternFlash && <p className="patternError" role="alert">{t('wrongPattern')}</p>}
+          {correctPatternFlash && <p className="patternSuccess" role="status">{t('correctPattern')}</p>}
           <p className={`patternStatus ${isValidPattern(receiverPattern) && !wrongPatternFlash ? 'patternStatusValid' : ''}`}>
             {t('patternCount', receiverPattern.length)}
           </p>
@@ -517,12 +570,19 @@ export default function App() {
 
         {mode === 'receive' && transfer?.status === 'AVAILABLE' && <section className="surface inbox">
           <h3>{t('received')}</h3>
-          {receivedTexts.map(item => <article key={item.id} className="receivedText">
+          {receivedTexts.map((item, index) => <article key={item.id} className="receivedText">
+            <div className="receivedTextHeader">
+              <span className="receivedTextLabel">{t('text')} {index + 1}</span>
+              <button type="button" className={`copyIconButton ${feedback?.id === `text-${item.id}` ? 'copied' : ''}`}
+                title={feedback?.id === `text-${item.id}` ? t('copied') : t('copyText')}
+                aria-label={feedback?.id === `text-${item.id}` ? t('copied') : t('copyText')}
+                onClick={() => void copy(item.text, `text-${item.id}`)}>
+                {feedback?.id === `text-${item.id}`
+                  ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m5 12 4 4 10-10" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+              </button>
+            </div>
             <p className="selectableText">{item.text}</p>
-            <button className={`outlineButton ${feedback?.id === `text-${item.id}` ? 'pulseSuccess' : ''}`}
-              onClick={() => void copy(item.text, `text-${item.id}`)}>
-              {feedback?.id === `text-${item.id}` ? `✓ ${t('copied')}` : t('copyText')}
-            </button>
           </article>)}
           {receivedFiles.map(attachment => <div key={attachment.id} className="fileRow">
             <span className="fileName">{attachment.filename} <small className="muted">· {formatSize(attachment.sizeBytes)}</small></span>
@@ -557,7 +617,12 @@ export default function App() {
             </div>
             <p className="muted caption">{t('peerHint')}</p>
           </>}
-          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !mineConfirmed && <button className="primary confirmConnectionButton"
+          {canAutoConfirm && <div className="autoConfirmPanel" role="status" aria-live="off">
+            <div className="autoConfirmHeading"><span>{t('autoConfirming')}</span><strong>{autoConfirmRemaining}s</strong></div>
+            <div className="autoConfirmBar" aria-hidden="true"><span style={{ width: `${100 * (AUTO_CONFIRM_SECONDS - autoConfirmRemaining) / AUTO_CONFIRM_SECONDS}%` }}/></div>
+            <button type="button" className="autoConfirmPause" onClick={() => setAutoConfirmPaused(true)}>{t('pauseConfirmation')}</button>
+          </div>}
+          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !mineConfirmed && !canAutoConfirm && <button className="primary confirmConnectionButton"
             disabled={busy || !devices.sender || !devices.receiver} onClick={confirm}>{t('confirm')}</button>}
           {transfer.status === 'WAITING_FOR_CONFIRMATION' && mineConfirmed && <p className="muted">{t('waitingOther')}</p>}
           {transfer.status === 'TRANSFERRING' && isSender && <p className="success">✓ {t('bothConfirmed')}</p>}

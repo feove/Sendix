@@ -678,3 +678,48 @@ h1 {
 .confirmConnectionButton {
   margin-top: 24px;
 }
+
+
+/* M18 UI - review and countdown */
+.receivedTextHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+.receivedTextLabel { color:var(--muted); font-size:.8rem; font-weight:750; letter-spacing:.02em; }
+.copyIconButton { appearance:none; border:0; background:transparent; color:var(--muted); cursor:pointer; display:inline-grid;
+  place-items:center; width:34px; height:34px; border-radius:9px; flex:none; padding:7px; transition:background-color .15s, color .15s; }
+.copyIconButton svg { width:19px; height:19px; }
+.copyIconButton:hover, .copyIconButton:focus-visible { background:var(--surface-alt); color:var(--text); }
+.copyIconButton.copied { color:var(--success); }
+.copyIconButton:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.patternPreviewRow { width:100%; display:flex; align-items:center; justify-content:center; gap:16px; flex-wrap:wrap; }
+.patternPreviewRow .patternGridWrap { margin:0; width:min(100%,230px); }
+.patternWatch { position:relative; width:104px; height:104px; display:grid; place-items:center; flex:0 0 104px; }
+.patternWatchSvg { width:100%; height:100%; transform:rotate(0deg); }
+.patternWatchTrack, .patternWatchFill { fill:none; stroke-width:6; }
+.patternWatchTrack { stroke:var(--border); }
+.patternWatchFill { stroke:var(--primary); stroke-linecap:round; transition:stroke-dashoffset .7s linear; }
+.patternWatchFace { position:absolute; display:flex; align-items:baseline; justify-content:center; gap:2px; font-variant-numeric:tabular-nums; }
+.patternWatchFace strong { font-size:30px; font-weight:800; letter-spacing:-.06em; color:var(--text); }
+.patternWatchFace span { font-size:13px; font-weight:650; color:var(--muted); }
+.pairingReviewNotice { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:11px 13px; margin:0 0 14px;
+  border:1px solid var(--border); background:var(--surface-alt); border-radius:12px; }
+.reviewNoticeIcon { font-size:21px; color:var(--primary); flex:0 0 auto; }
+.pairingReviewNotice > div { flex:1 1 200px; display:flex; flex-direction:column; gap:2px; }
+.pairingReviewNotice strong { color:var(--text); font-size:12px; }
+.pairingReviewNotice span:not(.reviewNoticeIcon) { color:var(--muted); font-size:12px; line-height:1.4; }
+.reviewInfoLink { appearance:none; border:1px solid var(--border); background:var(--surface); padding:7px 10px; border-radius:9px;
+  cursor:pointer; color:var(--text); font-size:12px; font-weight:700; }
+.reviewInfoLink:hover { color:var(--primary); border-color:var(--primary); }
+.autoConfirmPanel { display:flex; flex-direction:column; gap:8px; margin-top:22px; padding:12px 13px;
+  border-radius:12px; border:1px solid var(--border); background:var(--surface-alt); }
+.autoConfirmHeading { display:flex; gap:10px; align-items:center; justify-content:space-between; color:var(--text); font-size:13px; }
+.autoConfirmHeading strong { font-variant-numeric:tabular-nums; }
+.autoConfirmBar { height:6px; border-radius:999px; overflow:hidden; background:var(--border); }
+.autoConfirmBar > span { display:block; height:100%; border-radius:inherit; background:var(--primary); transition:width .2s linear; }
+.autoConfirmPause { align-self:flex-start; appearance:none; background:transparent; border:0; padding:2px 0; color:var(--muted);
+  font-size:12px; text-decoration:underline; cursor:pointer; }
+.autoConfirmPause:hover { color:var(--text); }
+@media (max-width:410px) {
+  .patternWatch { width:86px; height:86px; flex-basis:86px; }
+  .patternWatchFace strong { font-size:26px; }
+  .patternPreviewRow { gap:10px; }
+  .patternPreviewRow .patternGridWrap { width:min(100%,220px); }
+}

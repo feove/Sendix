@@ -8,11 +8,12 @@ const coordinates = Array.from({ length: 9 }, (_, index) => coordinate(index));
 const stepColors = ['#d97706', '#0d9488', '#0284c7', '#2563eb', '#6d28d9', '#a21caf', '#be185d', '#e11d48', '#0f766e'];
 
 /** Build a persistent path with taps, clicks or drags. Reset is handled by the parent. */
-export default function PatternGrid({ value, onChange, disabled = false, invalid = false, label = 'Pattern' }: {
+export default function PatternGrid({ value, onChange, disabled = false, invalid = false, success = false, label = 'Pattern' }: {
   value: Pattern;
   onChange: (path: Pattern) => void;
   disabled?: boolean;
   invalid?: boolean;
+  success?: boolean;
   label?: string;
 }) {
   const svg = useRef<SVGSVGElement | null>(null);
@@ -70,7 +71,7 @@ export default function PatternGrid({ value, onChange, disabled = false, invalid
     if (svg.current?.hasPointerCapture(event.pointerId)) svg.current.releasePointerCapture(event.pointerId);
   }
   const line = value.map(index => coordinate(index));
-  return <div className={`patternGridWrap ${disabled ? 'patternGridDisabled' : ''} ${invalid ? 'patternGridInvalid' : ''}`}>
+  return <div className={`patternGridWrap ${disabled ? 'patternGridDisabled' : ''} ${invalid ? 'patternGridInvalid' : ''} ${success ? 'patternGridSuccess' : ''}`}>
     <svg ref={svg} className="patternGrid" viewBox="0 0 300 300" role="group" aria-label={label}
       onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop}
       onLostPointerCapture={() => { drawing.current = false; setCursor(null); }}>
