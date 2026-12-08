@@ -1,7 +1,6 @@
 package com.sendix.backend.controller;
 
 import com.sendix.backend.dto.AttachmentResponse;
-import com.sendix.backend.dto.PairTransferRequest;
 import com.sendix.backend.dto.TextUploadRequest;
 import com.sendix.backend.service.TransferService;
 import org.springframework.http.ContentDisposition;
@@ -25,17 +24,22 @@ public class TransferController {
         this.transferService = transferService;
     }
 
+    /** Only the server keeps a keyed fingerprint; never return the drawn pattern. */
+    public record PatternRequest(String pattern) {}
+
     @PostMapping
     public ResponseEntity<TransferService.TransferResponse> create(
-            @CookieValue(name = "sendix_session", required = false) String token) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(transferService.createTransfer(token));
+            @CookieValue(name = "sendix_session", required = false) String token,
+            @RequestBody PatternRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(transferService.createTransfer(token, request.pattern()));
     }
 
     @PostMapping("/pair")
     public TransferService.PairResponse pair(
             @CookieValue(name = "sendix_session", required = false) String token,
-            @RequestBody PairTransferRequest request) {
-        return transferService.pairTransfer(token, request.code());
+            @RequestBody PatternRequest request) {
+        return transferService.pairTransfer(token, request.pattern());
     }
 
     @GetMapping("/{id}")

@@ -1,0 +1,69 @@
+/* Android-inspired 3×3 gesture pad. Uses existing Sendix theme variables. */
+.patternPanel { display:flex; flex-direction:column; gap:12px; align-items:center; }
+.patternPanel > .eyebrow, .patternPanel > .fieldLabel { align-self:stretch; }
+.patternPanel .patternHelp { color:var(--muted); font-size:.88rem; text-align:center; margin:0; max-width:32ch; }
+.patternGridWrap { width:min(100%,310px); margin:0 auto; border-radius:24px; padding:7px;
+  background:color-mix(in srgb,var(--surface-alt) 76%,transparent); border:1px solid var(--border); }
+.patternGridDisabled { opacity:.84; }
+.patternGrid { display:block; width:100%; height:auto; touch-action:none; user-select:none; -webkit-user-select:none; cursor:crosshair; }
+.patternGridDisabled .patternGrid { cursor:default; }
+.patternTrace,.patternTail { stroke:var(--primary); stroke-width:5.4; stroke-linecap:round; stroke-linejoin:round;
+  pointer-events:none; opacity:.88; }
+.patternTail { opacity:.42; stroke-dasharray:5 7; }
+.patternHitArea { fill:transparent; pointer-events:none; }
+.patternDot { fill:var(--muted); stroke:var(--border); stroke-width:1.8; pointer-events:none; opacity:.68; }
+.patternSelected { fill:var(--primary); stroke:var(--primary); opacity:1; }
+.patternDotCore { fill:var(--primary-fg); pointer-events:none; }
+.patternGrid [role="button"]:focus-visible { outline:none; stroke:var(--focus); stroke-width:2; }
+.patternGrid[aria-label] { overflow:visible; }
+.patternActions { display:flex; gap:12px; align-items:center; justify-content:center; flex-wrap:wrap; }
+.patternActions .outlineButton { min-height:36px; }
+.patternStatus { color:var(--muted); text-align:center; font-size:.84rem; margin:0; }
+.patternStatusValid { color:var(--success); }
+.patternSenderPreview { margin-top:6px; }
+.patternSenderPreview .patternGridWrap { max-width:230px; }
+@media (max-width:500px) { .patternGridWrap { max-width:285px; } }
+
+/* Colored drawing order, visible in light and dark themes. */
+.patternStepNumber { fill:#fff; font-size:12px; font-weight:800; pointer-events:none; user-select:none; }
+.patternStartRing { fill:none; stroke-width:2.8px; opacity:.9; pointer-events:none; }
+.patternGridInvalid .patternTrace, .patternGridInvalid .patternTail { stroke:var(--danger) !important; }
+.patternGridInvalid .patternDot.patternSelected { fill:var(--danger) !important; stroke:var(--danger) !important; }
+.patternGridInvalid .patternStartRing { stroke:var(--danger) !important; }
+
+
+/* M17 crisp gesture dots v3 — solid SVG shapes, no glow or opacity blur. */
+.patternTrace {
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 1;
+  filter: none;
+}
+.patternTail {
+  stroke-width: 3;
+  stroke-dasharray: 4 6;
+  opacity: .55;
+  filter: none;
+}
+.patternDot {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 2.1;
+  opacity: 1;
+  filter: none;
+}
+.patternSelected {
+  stroke-width: 2.2;
+  opacity: 1;
+  filter: none;
+}
+.patternStepNumber {
+  font-weight: 800;
+  opacity: 1;
+  filter: none;
+}
+.patternStartRing {
+  stroke-width: 2.2;
+  opacity: 1;
+  filter: none;
+}

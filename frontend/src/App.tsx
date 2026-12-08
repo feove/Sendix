@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ApiError, completePackage, confirmTransfer, createTransfer, detectDevice, downloadAllFiles, downloadFile,
   ensureSession, getDevices, getFiles, getTexts, getTransfer, pairTransfer,
@@ -7,6 +7,8 @@ import {
 } from './api';
 import { copyText } from './clipboard';
 import { translate, type Language } from './i18n';
+import PatternGrid from './PatternGrid';
+import { encodePattern, isValidPattern } from './pattern';
 import './App.css';
 
 type Mode = 'home' | 'send' | 'receive';
@@ -46,6 +48,7 @@ function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo
   </div>;
 }
 
+/* m17-pattern-ui-polish-v3 */
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr'], 'en'));
   const [theme, setTheme] = useState<Theme>(() => readPreference<Theme>('sendix-theme', ['light', 'dark'], 'light'));
@@ -54,8 +57,12 @@ export default function App() {
   const [ready, setReady] = useState(false);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [devices, setDevices] = useState<DevicePair>(emptyPair);
-  const [pairingCode, setPairingCode] = useState('');
-  const [texts, setTexts] = useState<string[]>(['']);
+  const [senderPattern, setSenderPattern] = useState<number[]>([]);
+  const [receiverPattern, setReceiverPattern] = useState<number[]>([]);
+  const [deviceInfoOpen, setDeviceInfoOpen] = useState(false);
+  const [wrongPatternFlash, setWrongPatternFlash] = useState(false);
+  const retryTimerRef = useRef<number | null>(null)
+  const [texts, setTexts] = useState<string[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [receivedTexts, setReceivedTexts] = useState<TextItem[]>([]);
@@ -123,7 +130,7 @@ export default function App() {
       } catch (e) {
         if (!active) return;
         if (e instanceof ApiError && (e.status === 404 || e.status === 410)) {
-          setTransfer(current => current?.id === id ? { ...current, status: 'EXPIRED', code: null } : current);
+          setTransfer(current => current?.id === id ? { ...current, status: 'EXPIRED' } : current);
           setError('');
         } else { setError(e instanceof Error ? e.message : 'Cannot refresh transfer'); }
       } finally { fetching = false; }
@@ -148,7 +155,7 @@ export default function App() {
       .catch(e => {
         if (!active) return;
         if (e instanceof ApiError && (e.status === 404 || e.status === 410)) {
-          setTransfer(current => current?.id === id ? { ...current, status: 'EXPIRED', code: null } : current);
+          setTransfer(current => current?.id === id ? { ...current, status: 'EXPIRED' } : current);
           setError('');
         } else { setError(e instanceof Error ? e.message : 'Unable to load package'); }
       });
@@ -164,6 +171,12 @@ export default function App() {
   }
 
   function clearTransfer() {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    setWrongPatternFlash(false);
+    setDeviceInfoOpen(false);
     setTransfer(null);
     setDevices(emptyPair);
     setReceivedTexts([]);
@@ -172,13 +185,19 @@ export default function App() {
     setProgress('');
     setError('');
     setFeedback(null);
-    setPairingCode('');
+    setSenderPattern([]);
+    setReceiverPattern([]);
   }
+
+  // Clear delayed retry actions when the page unmounts.
+  useEffect(() => () => {
+    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+  }, []);
 
   function goHome() { clearTransfer(); setMode('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   function newPackage() {
     clearTransfer();
-    setTexts(['']);
+    setTexts([]);
     setFiles([]);
     setFileInputKey(value => value + 1);
     setMode('send');
@@ -187,8 +206,11 @@ export default function App() {
   function receiveAnother() { clearTransfer(); setMode('receive'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
   function startTransfer() {
+    // Never retry an expired transfer. Reset it first; the local package draft stays intact.
+    if (codeExpired) return;
+    if (!isValidPattern(senderPattern)) { setError(t('patternInvalid')); return; }
     void run(async () => {
-      const created = await createTransfer();
+      const created = await createTransfer(encodePattern(senderPattern));
       // Reuse the local draft. Old unclaimed transfers expire and are cleaned up by the backend.
       setTransfer(created);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -203,16 +225,28 @@ export default function App() {
   }
 
   function pair() {
+    if (busy || wrongPatternFlash) return;
+    if (!isValidPattern(receiverPattern)) { setError(t('patternInvalid')); return; }
     void run(async () => {
       let result;
       try {
-        result = await pairTransfer(pairingCode.trim().toUpperCase());
+        result = await pairTransfer(encodePattern(receiverPattern));
       } catch (e) {
         if (e instanceof ApiError && [400, 404, 410].includes(e.status)) {
-          throw new Error(t('wrongCode'));
+          // Keep the incorrect trace visible briefly, then clear it for the next attempt.
+          // Do not hide the message in the global (receiver-hidden) error panel.
+          setWrongPatternFlash(true);
+          if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = window.setTimeout(() => {
+            setReceiverPattern([]);
+            setWrongPatternFlash(false);
+            retryTimerRef.current = null;
+          }, 2000);
+          return;
         }
-        throw e;
+        throw e; // 429 rate limiting and network errors must still be displayed.
       }
+      setWrongPatternFlash(false);
       setTransfer(await getTransfer(result.transferId));
       window.scrollTo({ top: 0, behavior: 'smooth' });
       setDevices(await publishDevice(result.transferId, detectDevice('')));
@@ -334,7 +368,7 @@ export default function App() {
       <p className="eyebrow">{t('editor')}</p>
       {texts.map((value, index) => <div className="editorItem" key={index}>
         <div className="itemHeading"><strong>{t('text')} {index + 1}</strong>
-          <button type="button" className="removeMinus" aria-label={`${t('remove')} ${t('text')} ${index + 1}`} title={t('remove')} onClick={() => setTexts(previous => previous.filter((_, i) => i !== index))}>−</button>
+          <button type="button" className="removeMinus" aria-label={`${t('remove')} ${t('text')} ${index + 1}`} title={t('remove')} onClick={() => setTexts(previous => previous.filter((_, i) => i !== index))}><span className="removeMinusGlyph" aria-hidden="true"/></button>
         </div>
         <textarea value={value} maxLength={10000} placeholder={t('textPlaceholder')}
           onChange={e => setTexts(previous => previous.map((text, i) => i === index ? e.target.value : text))} />
@@ -349,14 +383,15 @@ export default function App() {
       {files.map((file, index) => <div className="fileRow" key={`${file.name}-${index}`}>
         <span className="fileName">{file.name} <small className="muted">· {formatSize(file.size)}</small></span>
         <button className="removeMinus" disabled={busy} aria-label={`${t('remove')} ${file.name}`} title={t('remove')}
-          onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>−</button>
+          onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}><span className="removeMinusGlyph" aria-hidden="true"/></button>
       </div>)}
       <p className="packageSummary">{t('package')}: <b>{formatSize(packageBytes)}</b> / 20 MiB · {files.length}/10 {t('files')} · {nonemptyTexts.length}/10 {t('texts')}</p>
     </section>;
   }
 
   function ownDevice() {
-    return <section className="surface deviceSettings">
+    if (!deviceInfoOpen) return null;
+    return <section id="sendix-device-details" className="surface deviceSettings">
       <p className="eyebrow">{t('yourDevice')}</p>
       <DeviceCard title={t('detected')} info={detectDevice('')} language={language}/>
     </section>;
@@ -413,31 +448,69 @@ export default function App() {
         <button className="back" onClick={goHome}><span className="backArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg></span>{t('back')}</button>
         <div className="panelHeading">
           <h1 className="panelTitle">{t(isSender ? 'sendTitle' : 'receiveTitle')}</h1>
-          {isSender && (!transfer || codeExpired || transfer?.status === 'CANCELLED') &&
-            <button className="primary generateButton" disabled={busy || !ready || !canSend} onClick={startTransfer}>
-              {busy ? t('generating') : t('generate')}
-            </button>}
+          <button type="button" className={`panelInfoButton ${deviceInfoOpen ? 'panelInfoButtonOpen' : ''}`}
+            aria-expanded={deviceInfoOpen} aria-controls="sendix-device-details"
+            onClick={() => setDeviceInfoOpen(open => !open)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>
+            </svg>
+            {t('deviceInformation')}
+          </button>
         </div>
 
-        {/* The pairing code always appears above peer/device information. */}
-        {isSender && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') && <section className="surface codeBox">
-          <p className="eyebrow">{t('pairingLabel')}</p>
-          {!codeExpired && transfer.code ? <>
-            <strong className="pairingDigits">{transfer.code}</strong>
-            <p className="muted codeHint">{t('pairingValid', remaining)}</p>
-          </> : <>
-            <div className="expiredClock" aria-hidden="true"><span className="clockHand"/><span className="clockCenter"/></div>
-            <p className="expiredMessage">{t('pairingExpired')}</p>
-            <p className="muted caption">{t('newCodeHint')}</p>
-          </>}
-        </section>}
+        {isSender && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') &&
+          <section className="surface codeBox patternPanel patternSenderPreview">
+            <p className="eyebrow">{t('patternLabel')}</p>
+            {!codeExpired ? <>
+              <PatternGrid value={senderPattern} onChange={() => {}} disabled label={t('patternLabel')}/>
+              <p className="muted codeHint">{t('patternValid', remaining)}</p>
+            </> : <>
+              <p className="expiredMessage" role="status">{t('pairingExpired')}</p>
+              <p className="muted caption">{t('newCodeHint')}</p>
+              <div className="patternActions">
+                <button type="button" className="outlineButton" onClick={clearTransfer}>{t('clearPattern')}</button>
+                <button type="button" className="primary" disabled>{t('confirmPattern')}</button>
+              </div>
+            </>}
+          </section>}
 
-        {!transfer && !isSender && <form className="surface" onSubmit={event => { event.preventDefault(); pair(); }}>
-          <label htmlFor="pairing" className="fieldLabel">{t('enterCode')}</label>
-          <input id="pairing" className="pairingInput" value={pairingCode} required autoComplete="off"
-            onChange={event => setPairingCode(event.target.value.toUpperCase())} maxLength={12} placeholder={import.meta.env.DEV ? "A9" : "A1B2C3D4E5F6"}/>
-          <button className="primary" disabled={busy || !ready}>{busy ? t('connectingDevices') : t('connect')}</button>
+        {!transfer && !isSender && <form className="surface patternPanel"
+          onSubmit={event => { event.preventDefault(); pair(); }}>
+          <label className="fieldLabel">{t('enterPattern')}</label>
+          <p className="patternHelp">{t('patternHelp')}</p>
+          <PatternGrid value={receiverPattern} onChange={path => { setReceiverPattern(path); setError(''); }}
+            disabled={busy || wrongPatternFlash} invalid={wrongPatternFlash} label={t('enterPattern')}/>
+          <div className="patternActions">
+            <button type="button" className="outlineButton" onClick={() => setReceiverPattern([])}
+              disabled={busy || wrongPatternFlash || receiverPattern.length === 0}>{t('clearPattern')}</button>
+            <button type="submit" className="primary" disabled={busy || wrongPatternFlash || !ready || !isValidPattern(receiverPattern)}>
+              {busy ? t('connectingDevices') : t('confirmPattern')}
+            </button>
+          </div>
+          {wrongPatternFlash && <p className="patternError" role="alert">{t('wrongPattern')}</p>}
+          <p className={`patternStatus ${isValidPattern(receiverPattern) && !wrongPatternFlash ? 'patternStatusValid' : ''}`}>
+            {t('patternCount', receiverPattern.length)}
+          </p>
         </form>}
+
+        {isSender && (!transfer || transfer.status === 'CANCELLED') &&
+          <section className="surface patternPanel">
+            <p className="eyebrow">{t('createPattern')}</p>
+            <p className="patternHelp">{t('patternHelp')}</p>
+            <p className="patternOrderHint">{t('patternOrderHint')}</p>
+            <PatternGrid value={senderPattern} onChange={setSenderPattern}
+              disabled={busy} label={t('createPattern')}/>
+            <div className="patternActions">
+              <button type="button" className="outlineButton" disabled={busy || senderPattern.length === 0}
+                onClick={() => setSenderPattern([])}>{t('clearPattern')}</button>
+              <button type="button" className="primary" disabled={busy || !ready || !canSend || !isValidPattern(senderPattern)}
+                onClick={startTransfer}>{busy ? t('generating') : t('confirmPattern')}</button>
+            </div>
+            <p className={`patternStatus ${isValidPattern(senderPattern) ? 'patternStatusValid' : ''}`}>
+              {t('patternCount', senderPattern.length)}
+            </p>
+          </section>}
 
         {!transfer && isSender && <>{editor()}{ownDevice()}</>}
         {!transfer && !isSender && ownDevice()}
@@ -474,17 +547,17 @@ export default function App() {
           <div className="statusTitle"><span className={`stateDot state-${transfer.status}`}/><h2>{t(`status_${transfer.status}`)}</h2></div>
           <div className="confirmationRow"><span>{t('sender')}:</span><strong>{transfer.senderConfirmed ? t('confirmed') : <>{t('waiting')} <WaitingDots/></>}</strong>
             <span>{t('receiverParty')}:</span><strong>{transfer.receiverConfirmed ? t('confirmed') : <>{t('waiting')} <WaitingDots/></>}</strong></div>
-          {isSender && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') && <div className="singleDevice">
+          {deviceInfoOpen && isSender && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') && <div id="sendix-device-details" className="singleDevice">
             <DeviceCard title={t('yourDevice')} info={devices.sender} language={language}/>
           </div>}
-          {connected && <>
-            <div className="deviceGrid">
+          {connected && deviceInfoOpen && <>
+            <div id="sendix-device-details" className="deviceGrid">
               <DeviceCard title={isSender ? t('youSender') : t('sender')} info={devices.sender} language={language}/>
               <DeviceCard title={isSender ? t('receiverParty') : t('youReceiver')} info={devices.receiver} language={language}/>
             </div>
             <p className="muted caption">{t('peerHint')}</p>
           </>}
-          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !mineConfirmed && <button className="primary"
+          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !mineConfirmed && <button className="primary confirmConnectionButton"
             disabled={busy || !devices.sender || !devices.receiver} onClick={confirm}>{t('confirm')}</button>}
           {transfer.status === 'WAITING_FOR_CONFIRMATION' && mineConfirmed && <p className="muted">{t('waitingOther')}</p>}
           {transfer.status === 'TRANSFERRING' && isSender && <p className="success">✓ {t('bothConfirmed')}</p>}
@@ -492,7 +565,7 @@ export default function App() {
           {transfer.status === 'AVAILABLE' && isSender && <>
             <p className="success">✓ {t('availableSender')}</p>
             <div className="actionRow">
-              <button className="primary" disabled={busy} onClick={startTransfer}>{t('sendAgain')}</button>
+              <button className="primary" disabled={busy} onClick={() => { clearTransfer(); setMode('send'); }}>{t('sendAgain')}</button>
               <button className="outlineButton" disabled={busy} onClick={newPackage}>{t('newPackage')}</button>
             </div>
             <p className="muted caption">{t('samePackageHint')}</p>

@@ -26,8 +26,6 @@ services:
         value: "true"
       - key: SENDIX_STORAGE_MODE
         value: r2
-      - key: SENDIX_CODE_LENGTH
-        value: "12"
       - key: R2_BUCKET
         value: sendix-uploads
       - key: R2_ENDPOINT

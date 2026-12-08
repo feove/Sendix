@@ -7,8 +7,6 @@ import com.sendix.backend.model.TransferStatus;
 import com.sendix.backend.repository.TransferItemRepository;
 import com.sendix.backend.repository.TransferRepository;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +28,6 @@ import java.util.UUID;
 
 @Service
 public class TransferService {
-    private static final String HEX = "0123456789ABCDEF";
     private static final Duration CODE_DURATION = Duration.ofSeconds(60);
     private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
     private static final long MAX_PACKAGE_BYTES = 20L * 1024 * 1024;
@@ -41,7 +38,7 @@ public class TransferService {
     private final FileStorageService fileStorageService;
     private final RetentionPolicy retentionPolicy;
     private final SecureRandom random = new SecureRandom();
-    private final int codeLength;
+    private final byte[] patternKey;
 
     public TransferService(
             TransferRepository repository,
@@ -49,22 +46,24 @@ public class TransferService {
             SessionService sessionService,
             FileStorageService fileStorageService,
             RetentionPolicy retentionPolicy,
-            @Value("${sendix.transfer.code-length:12}") int codeLength,
-            Environment environment) {
-        // Short codes are intentionally available only in explicit local development.
-        boolean localDevCode = codeLength == 2
-                && environment.acceptsProfiles(Profiles.of("dev"))
-                && !environment.getProperty("sendix.cookie.secure", Boolean.class, true);
-        if (!localDevCode && (codeLength < 10 || codeLength > 12)) {
-            throw new IllegalArgumentException(
-                    "Pairing code length must be 10-12, or 2 with dev profile and insecure local cookies");
-        }
+            @Value("${SENDIX_PATTERN_SECRET:}") String secret
+    ) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.sessionService = sessionService;
         this.fileStorageService = fileStorageService;
         this.retentionPolicy = retentionPolicy;
-        this.codeLength = codeLength;
+        // Local development uses an ephemeral key; production should configure a stable secret.
+        if (secret == null || secret.isBlank()) {
+            byte[] ephemeral = new byte[32];
+            random.nextBytes(ephemeral);
+            this.patternKey = ephemeral;
+        } else {
+            this.patternKey = secret.getBytes(StandardCharsets.UTF_8);
+            if (this.patternKey.length < 16) {
+                throw new IllegalArgumentException("SENDIX_PATTERN_SECRET must be at least 16 bytes");
+            }
+        }
     }
 
     public record TransferResponse(UUID id, String code, TransferStatus status,
@@ -140,12 +139,17 @@ public class TransferService {
     }
 
     @Transactional
-    public TransferResponse createTransfer(String sessionToken) {
+    public TransferResponse createTransfer(String sessionToken, String pattern) {
         UUID sessionId = requireSession(sessionToken);
+        String fingerprint = fingerprint(pattern);
         Instant now = Instant.now();
         repository.expireOldCodes(TransferStatus.WAITING_FOR_RECEIVER, TransferStatus.EXPIRED, now);
-        String code = generateAvailableCode(now);
-        Transfer saved = repository.save(new Transfer(sessionId, code, now.plus(CODE_DURATION)));
+        if (repository.existsByPairingCodeAndCodeExpiresAtAfter(fingerprint, now)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This pattern is in use. Please draw a different one");
+        }
+        Transfer saved = repository.saveAndFlush(
+                new Transfer(sessionId, fingerprint, now.plus(CODE_DURATION)));
         return toResponse(saved, true);
     }
 
@@ -163,17 +167,24 @@ public class TransferService {
     }
 
     @Transactional
-    public PairResponse pairTransfer(String sessionToken, String code) {
+    public PairResponse pairTransfer(String sessionToken, String pattern) {
         UUID receiverId = requireSession(sessionToken);
-        if (code == null || !code.matches("[0-9A-Fa-f]{" + codeLength + "}")) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pairing code format");
-        }
-        Transfer transfer = repository.findByPairingCodeAndStatusAndCodeExpiresAtAfter(
-                code.toUpperCase(Locale.ROOT), TransferStatus.WAITING_FOR_RECEIVER, Instant.now())
+        String digest = fingerprint(pattern);
+        Instant now = Instant.now();
+        Transfer found = repository.findByPairingCodeAndStatusAndCodeExpiresAtAfter(
+                digest, TransferStatus.WAITING_FOR_RECEIVER, now)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Code not found or expired"));
+                        "Pattern not found or expired"));
+        // Recheck under a row lock: two receivers cannot claim a pattern concurrently.
+        Transfer transfer = repository.findByIdForUpdate(found.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (transfer.getStatus() != TransferStatus.WAITING_FOR_RECEIVER
+                || !transfer.getCodeExpiresAt().isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pattern already used or expired");
+        }
         if (transfer.getSenderSessionId().equals(receiverId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot pair with your own session");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cannot pair with your own session");
         }
         requireNotExpired(transfer);
         transfer.pairWith(receiverId);
@@ -394,28 +405,20 @@ public class TransferService {
         return new TextItemResponse(item.getId(), item.getTextContent(), item.getCreatedAt());
     }
 
-    private String generateAvailableCode(Instant now) {
-        for (int attempt = 0; attempt < 100; attempt++) {
-            StringBuilder builder = new StringBuilder(codeLength);
-            for (int i = 0; i < codeLength; i++) {
-                builder.append(HEX.charAt(random.nextInt(HEX.length())));
-            }
-            String code = builder.toString();
-            if (!repository.existsByPairingCodeAndCodeExpiresAtAfter(code, now))
-                return code;
+    private String fingerprint(String pattern) {
+        try {
+            return PairingPattern.fingerprint(PairingPattern.validate(pattern), patternKey);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
         }
-        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "No pairing code currently available");
     }
 
     private TransferResponse toResponse(Transfer transfer, boolean isSender) {
         boolean expired = transfer.getStatus() == TransferStatus.WAITING_FOR_RECEIVER
                 && transfer.isCodeExpired();
         TransferStatus status = expired ? TransferStatus.EXPIRED : transfer.getStatus();
-        String code = isSender && !expired && status == TransferStatus.WAITING_FOR_RECEIVER
-                ? transfer.getPairingCode()
-                : null;
-        return new TransferResponse(transfer.getId(), code, status, transfer.getCodeExpiresAt(),
+        // Never return the raw pattern or its HMAC fingerprint.
+        return new TransferResponse(transfer.getId(), null, status, transfer.getCodeExpiresAt(),
                 transfer.isSenderConfirmed(), transfer.isReceiverConfirmed());
     }
 }

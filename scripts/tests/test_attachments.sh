@@ -23,14 +23,15 @@ STRANGER="$TMPDIR_TEST/stranger.cookies"
 curl -fsS -c "$SENDER" -X POST "$BASE/api/sessions" > /dev/null
 curl -fsS -c "$RECEIVER" -X POST "$BASE/api/sessions" > /dev/null
 curl -fsS -c "$STRANGER" -X POST "$BASE/api/sessions" > /dev/null
-TRANSFER="$(curl -fsS -b "$SENDER" -X POST "$BASE/api/transfers")"
+PATTERN="$(python3 "$(dirname "$0")/pattern_fixture.py")"
+TRANSFER="$(curl -fsS -b "$SENDER" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg pattern "$PATTERN" '{pattern:$pattern}')" "$BASE/api/transfers")"
 ID="$(jq -r '.id' <<< "$TRANSFER")"
-CODE="$(jq -r '.code' <<< "$TRANSFER")"
-[[ -n "$ID" && "$CODE" != null ]]
-echo "Transfer: $ID (code $CODE)"
+[[ -n "$ID" ]] || exit 1
+echo "Pattern transfer: $ID"
 
 curl -fsS -b "$RECEIVER" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg code "$CODE" '{code:$code}')" \
+  -d "$(jq -n --arg pattern "$PATTERN" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" | jq -e '.status == "WAITING_FOR_CONFIRMATION"' >/dev/null
 curl -fsS -b "$SENDER" -X POST "$BASE/api/transfers/$ID/confirm" > /dev/null
 curl -fsS -b "$RECEIVER" -X POST "$BASE/api/transfers/$ID/confirm" \

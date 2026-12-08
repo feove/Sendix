@@ -25,7 +25,6 @@ sendix:
   cookie:
     secure: ${SESSION_COOKIE_SECURE:true}
   transfer:
-    code-length: ${SENDIX_CODE_LENGTH:12}
   storage:
     directory: ./data/uploads
     mode: ${SENDIX_STORAGE_MODE:local}

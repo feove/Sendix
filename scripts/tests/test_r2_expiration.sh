@@ -13,12 +13,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 curl -fsS -c "$TMP/send.cookies" -X POST "$BASE/api/sessions" >/dev/null
 curl -fsS -c "$TMP/recv.cookies" -X POST "$BASE/api/sessions" >/dev/null
-transfer="$(curl -fsS -b "$TMP/send.cookies" -X POST "$BASE/api/transfers")"
+pattern="$(python3 "$ROOT/scripts/tests/pattern_fixture.py")"
+transfer="$(curl -fsS -b "$TMP/send.cookies" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg pattern "$pattern" '{pattern:$pattern}')" "$BASE/api/transfers")"
 id="$(jq -r '.id' <<< "$transfer")"
-code="$(jq -r '.code' <<< "$transfer")"
 echo "Transfer: $id (pair within 60 seconds; handled automatically)"
 curl -fsS -b "$TMP/recv.cookies" -H 'Content-Type: application/json' \
-  -d "$(jq -nc --arg code "$code" '{code:$code}')" \
+  -d "$(jq -nc --arg pattern "$pattern" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" >/dev/null
 curl -fsS -b "$TMP/send.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS -b "$TMP/recv.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null

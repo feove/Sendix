@@ -16,15 +16,16 @@ receiver="$tmp/receiver.cookies"
 
 curl -fsS -c "$sender" -X POST "$BASE/api/sessions" >/dev/null
 curl -fsS -c "$receiver" -X POST "$BASE/api/sessions" >/dev/null
-transfer="$(curl -fsS -b "$sender" -X POST "$BASE/api/transfers")"
+pattern="$(python3 "$ROOT/scripts/tests/pattern_fixture.py")"
+transfer="$(curl -fsS -b "$sender" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg pattern "$pattern" '{pattern:$pattern}')" "$BASE/api/transfers")"
 id="$(jq -r '.id' <<< "$transfer")"
-code="$(jq -r '.code' <<< "$transfer")"
-[[ -n "$id" && "$id" != null && -n "$code" && "$code" != null ]]
-echo "Created transfer $id (code $code)"
+[[ -n "$id" && "$id" != null ]]
+echo "Created pattern transfer $id"
 
 # Pair immediately — within the 60-second deadline.
 curl -fsS -b "$receiver" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg code "$code" '{code:$code}')" \
+  -d "$(jq -n --arg pattern "$pattern" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" | jq -e '.status == "WAITING_FOR_CONFIRMATION"' >/dev/null
 curl -fsS -b "$sender" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS -b "$receiver" -X POST "$BASE/api/transfers/$id/confirm" \

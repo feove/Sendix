@@ -2,11 +2,11 @@
 set -euo pipefail
 # End-to-end package test: anonymous sessions, pair, confirm, upload text+files,
 # complete, download to receiver and compare exact file bytes.
-# Usage: BASE=http://localhost:8080 EXPECTED_CODE_LENGTH=2 bash scripts/tests/test_package_files_e2e.sh [file ...]
-# For production: BASE=https://sendix-svif.onrender.com EXPECTED_CODE_LENGTH=12 bash ...
+# Usage: BASE=http://localhost:8080 bash scripts/tests/test_package_files_e2e.sh [file ...]
+# For production: BASE=https://sendix-svif.onrender.com bash ...
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE="${BASE:-http://localhost:8080}"
-EXPECTED_CODE_LENGTH="${EXPECTED_CODE_LENGTH:-12}"
+pattern="$(python3 "$ROOT/scripts/tests/pattern_fixture.py")"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 if (( $# > 0 )); then
@@ -46,17 +46,16 @@ done
 
 curl -fsS --max-time 45 -c "$TMP/sender.cookies" -X POST "$BASE/api/sessions" >/dev/null
 curl -fsS --max-time 45 -c "$TMP/receiver.cookies" -X POST "$BASE/api/sessions" >/dev/null
-transfer="$(curl -fsS --max-time 45 -b "$TMP/sender.cookies" -X POST "$BASE/api/transfers")"
+transfer="$(curl -fsS --max-time 45 -b "$TMP/sender.cookies" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg p "$pattern" '{pattern:$p}')" "$BASE/api/transfers")"
 id="$(jq -r '.id' <<<"$transfer")"
-code="$(jq -r '.code' <<<"$transfer")"
-if ! [[ "$code" =~ ^[A-F0-9]+$ && ${#code} -eq "$EXPECTED_CODE_LENGTH" ]]; then
-  echo "FAIL: expected $EXPECTED_CODE_LENGTH-character hex code, got length ${#code}" >&2; exit 1
-fi
-echo "PASS: created $EXPECTED_CODE_LENGTH-character code"
+[[ -n "$id" && "$id" != null ]] || { echo 'FAIL: no transfer ID' >&2; exit 1; }
+[[ "$(jq -r '.code // empty' <<<"$transfer")" == '' ]] || { echo 'FAIL: secret leaked' >&2; exit 1; }
+echo 'PASS: created hidden-pattern transfer'
 
 curl -fsS --max-time 45 -b "$TMP/receiver.cookies" \
   -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg code "$code" '{code:$code}')" \
+  -d "$(jq -n --arg pattern "$pattern" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" | jq -e '.status == "WAITING_FOR_CONFIRMATION"' >/dev/null
 curl -fsS --max-time 45 -b "$TMP/sender.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS --max-time 45 -b "$TMP/receiver.cookies" -X POST "$BASE/api/transfers/$id/confirm" \

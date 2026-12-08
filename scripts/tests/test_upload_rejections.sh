@@ -7,11 +7,12 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 curl -fsS --max-time 30 -c "$TMP/sender" -X POST "$BASE/api/sessions" >/dev/null
 curl -fsS --max-time 30 -c "$TMP/receiver" -X POST "$BASE/api/sessions" >/dev/null
-transfer="$(curl -fsS --max-time 30 -b "$TMP/sender" -X POST "$BASE/api/transfers")"
+pattern="$(python3 "$(dirname "$0")/pattern_fixture.py")"
+transfer="$(curl -fsS --max-time 30 -b "$TMP/sender" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg pattern "$pattern" '{pattern:$pattern}')" "$BASE/api/transfers")"
 id="$(jq -r '.id' <<< "$transfer")"
-code="$(jq -r '.code' <<< "$transfer")"
 curl -fsS --max-time 30 -b "$TMP/receiver" -H 'Content-Type: application/json' \
-  -d "$(jq -n --arg code "$code" '{code:$code}')" "$BASE/api/transfers/pair" >/dev/null
+  -d "$(jq -n --arg pattern "$pattern" '{pattern:$pattern}')" "$BASE/api/transfers/pair" >/dev/null
 curl -fsS --max-time 30 -b "$TMP/sender" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS --max-time 30 -b "$TMP/receiver" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 

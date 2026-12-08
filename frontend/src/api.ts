@@ -45,10 +45,12 @@ export function ensureSession(): Promise<void> {
   }
   return sessionInitialization;
 }
-export const createTransfer = () => api<Transfer>('/transfers', { method: 'POST' });
+export const createTransfer = (pattern: string) => api<Transfer>('/transfers', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pattern }),
+});
 export const getTransfer = (id: string) => api<Transfer>(`/transfers/${id}`);
-export const pairTransfer = (code: string) => api<PairResult>('/transfers/pair', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+export const pairTransfer = (pattern: string) => api<PairResult>('/transfers/pair', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pattern }),
 });
 export const confirmTransfer = (id: string) => api(`/transfers/${id}/confirm`, { method: 'POST' });
 export const publishDevice = (id: string, info: DeviceInfo) => api<DevicePair>(`/transfers/${id}/devices/me`, {

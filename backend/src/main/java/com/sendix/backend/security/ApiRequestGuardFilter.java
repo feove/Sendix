@@ -91,7 +91,7 @@ public class ApiRequestGuardFilter extends OncePerRequestFilter {
             return new Rule("sessions", 120, 30, 30);
         }
         if ("POST".equals(method) && "/api/transfers/pair".equals(path)) {
-            return new Rule("pair", 120, 60, 6);
+            return new Rule("pair", 60, 20, 4);
         }
         if ("POST".equals(method) && "/api/transfers".equals(path)) {
             return new Rule("create", 180, 60, 20);
