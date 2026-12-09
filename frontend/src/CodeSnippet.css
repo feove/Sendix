@@ -1,0 +1,21 @@
+.sendixCodeEditor { margin:16px 0; padding:14px; border:1px solid var(--border); border-radius:12px; }
+.sendixCodeOptions { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; }
+.sendixCodeOptions input,.sendixCodeOptions select { min-width:120px; flex:1 1 150px; border:1px solid var(--border); color:var(--text); background:var(--surface); border-radius:9px; padding:10px 12px; font:inherit; }
+.sendixCodeOptions select { flex:0 1 170px; }
+.sendixCodeTextarea { width:100%; min-height:130px; resize:vertical; white-space:pre; tab-size:2; font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; border-radius:10px; }
+.sendixCodePreview { overflow:hidden; background:#111827; color:#e2e8f0; border-radius:11px; margin:12px 0 0; }
+.sendixCodeLanguage { padding:9px 14px; border-bottom:1px solid #334155; font:700 11px ui-monospace,Consolas,monospace; text-transform:uppercase; color:#93c5fd; }
+.sendixCodePreview .sendixCodePre { margin:0; padding:10px 0; overflow:auto; max-height:360px; font:12px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; tab-size:2; }
+.sendixCodeLine { display:flex; width:max-content; min-width:100%; }
+.sendixCodeLineNumber { user-select:none; flex:0 0 3.7em; text-align:right; color:#64748b; padding-right:1.2em; border-right:1px solid #334155; }
+.sendixCodeLine code { padding:0 15px; white-space:pre; }
+.codeToken-keyword { color:#c4b5fd; }
+.codeToken-string { color:#86efac; }
+.codeToken-comment { color:#94a3b8; }
+.codeToken-number { color:#fbbf24; }
+.sendixReceivedCode { margin:15px 0; }
+.sendixReceivedCodeHeader { display:flex; justify-content:space-between; gap:8px; align-items:center; font-weight:700; }
+.sendixEditorButtons { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.sendixEditorButtons .sendixInlineIcon { width:16px; height:16px; vertical-align:-3px; margin-right:5px; }
+.sendixAttachmentsCard { margin-top:16px; }
+.sendixCodeNotice { font-size:12px; color:var(--muted); }

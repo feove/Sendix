@@ -49,6 +49,16 @@ public class TransferController {
         return transferService.getTransfer(id, token);
     }
 
+    public record VerificationRequest(String code) {}
+
+    @PostMapping("/{id}/verify-code")
+    public TransferService.TransferResponse verifyCode(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token,
+            @RequestBody VerificationRequest request) {
+        return transferService.verifyCode(id, token, request.code());
+    }
+
     @PostMapping("/{id}/confirm")
     public TransferService.ConfirmationResponse confirm(
             @PathVariable UUID id,
@@ -62,6 +72,23 @@ public class TransferController {
             @CookieValue(name = "sendix_session", required = false) String token,
             @RequestBody TextUploadRequest request) {
         return transferService.uploadTexts(id, token, request.texts());
+    }
+
+    public record CodeUploadRequest(List<TransferService.CodeSubmission> codes) {}
+
+    @PostMapping("/{id}/codes")
+    public TransferService.CodePackageResponse uploadCodes(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token,
+            @RequestBody CodeUploadRequest request) {
+        return transferService.uploadCodes(id, token, request.codes());
+    }
+
+    @GetMapping("/{id}/codes")
+    public TransferService.CodePackageResponse getCodes(
+            @PathVariable UUID id,
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return transferService.getCodes(id, token);
     }
 
     @GetMapping("/{id}/texts")

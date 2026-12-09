@@ -90,13 +90,16 @@ public class ApiRequestGuardFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && "/api/sessions".equals(path)) {
             return new Rule("sessions", 120, 30, 30);
         }
+        if ("POST".equals(method) && path.matches("/api/transfers/[^/]+/verify-code")) {
+            return new Rule("hex-verify", 60, 12, 4);
+        }
         if ("POST".equals(method) && "/api/transfers/pair".equals(path)) {
             return new Rule("pair", 60, 20, 4);
         }
         if ("POST".equals(method) && "/api/transfers".equals(path)) {
             return new Rule("create", 180, 60, 20);
         }
-        if ("POST".equals(method) && path.matches("/api/transfers/[^/]+/(files|texts)")) {
+        if ("POST".equals(method) && path.matches("/api/transfers/[^/]+/(files|texts|codes)")) {
             return new Rule("upload", 240, 100, 30);
         }
         return new Rule("writes", 600, 180, 90);

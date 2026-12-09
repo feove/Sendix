@@ -724,3 +724,14 @@ h1 {
   .patternWatchFace strong { font-size:clamp(17px,5vw,25px); }
   .patternWatchFace span { font-size:10px; }
 }
+
+/* M19: hex checkpoint, compact review pause, separate attachment card. */
+.sendixHexLayout { display:flex; align-items:center; justify-content:center; gap:clamp(20px,6vw,90px); margin:14px auto; }
+.sendixHexValue,.sendixHexInput { font:800 clamp(34px,7vw,56px)/1 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.24em; color:var(--primary); }
+.sendixHexValue { min-width:3.7ch; text-align:center; }
+.sendixHexInput { max-width:4.4ch; text-align:center; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.sendixHexPanel { text-align:center; }
+.autoConfirmPanel { position:relative; padding-right:100px; }
+.autoConfirmPause { position:absolute; right:12px; top:50%; transform:translateY(-50%); background:var(--surface); padding:7px 12px; border:1px solid var(--border); border-radius:9px; text-decoration:none; color:var(--text); font-weight:700; }
+.autoConfirmPause:hover { border-color:var(--primary); }
+@media (max-width:440px) { .sendixHexLayout { gap:12px; } .sendixHexPanel .patternWatch { width:75px; height:75px; } .autoConfirmPanel {padding-right:70px;} .autoConfirmPause {right:6px;padding:6px 8px;} }

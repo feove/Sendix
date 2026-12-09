@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ApiError, completePackage, confirmTransfer, createTransfer, detectDevice, downloadAllFiles, downloadFile,
-  ensureSession, getDevices, getFiles, getTexts, getTransfer, pairTransfer,
-  publishDevice, uploadFile, uploadTexts, validateSelectedFiles,
-  type Attachment, type DeviceInfo, type DevicePair, type TextItem, type Transfer,
+  ensureSession, getDevices, getFiles, getTexts, getCodes, getTransfer, pairTransfer, verifyShortCode,
+  publishDevice, uploadFile, uploadTexts, uploadCodes, validateSelectedFiles,
+  type Attachment, type DeviceInfo, type DevicePair, type TextItem, type Transfer, type CodeItem, type CodeSnippetDraft,
 } from './api';
 import { copyText } from './clipboard';
 import { translate, type Language } from './i18n';
 import PatternGrid from './PatternGrid';
+import CodeSnippetEditor, { CodePreview, snippetName } from './CodeSnippet';
+import { preflightImages } from './imagePreflight';
 import { encodePattern, isValidPattern } from './pattern';
 import './App.css';
 
@@ -17,6 +19,7 @@ const MAX_FILE = 10 * 1024 * 1024;
 const MAX_PACKAGE = 20 * 1024 * 1024;
 const MAX_FILES = 10;
 const MAX_TEXTS = 10;
+const MAX_CODES = 10;
 const ALLOWED_EXTENSIONS = /\.(pdf|png|jpe?g|webp|txt)$/i;
 const emptyPair: DevicePair = { sender: null, receiver: null };
 const formatSize = (size: number) => size >= 1024 * 1024
@@ -66,6 +69,7 @@ function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo
 /* m17-pattern-ui-polish-v3 */
 /* m18-pairing-review-20261208 */
 /* m18-final-polish-20261208 */
+/* sendix-m19-pattern-hex-code-snippets */
 const AUTO_CONFIRM_SECONDS = 8;
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr'], 'en'));
@@ -84,9 +88,13 @@ export default function App() {
   const [autoConfirmRemaining, setAutoConfirmRemaining] = useState(AUTO_CONFIRM_SECONDS);
   const retryTimerRef = useRef<number | null>(null)
   const [texts, setTexts] = useState<string[]>([]);
+  const [codes, setCodes] = useState<CodeSnippetDraft[]>([]);
+  const [hexInput, setHexInput] = useState('');
+  const [hexError, setHexError] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [receivedTexts, setReceivedTexts] = useState<TextItem[]>([]);
+  const [receivedCodes, setReceivedCodes] = useState<CodeItem[]>([]);
   const [receivedFiles, setReceivedFiles] = useState<Attachment[]>([]);
   const [loadedId, setLoadedId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -122,10 +130,11 @@ export default function App() {
   }, [feedback]);
 
   useEffect(() => {
-    if (mode !== 'send' || transfer?.status !== 'WAITING_FOR_RECEIVER') return;
+    if (!transfer || !['WAITING_FOR_RECEIVER', 'WAITING_FOR_CONFIRMATION'].includes(transfer.status)
+      || (transfer.status === 'WAITING_FOR_CONFIRMATION' && !transfer.verificationRequired)) return;
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [mode, transfer?.id, transfer?.status]);
+  }, [mode, transfer?.id, transfer?.status, transfer?.verificationRequired]);
 
   // Poll only while pairing/confirming/uploading. No more endless polling after AVAILABLE.
   useEffect(() => {
@@ -164,11 +173,12 @@ export default function App() {
     if (mode !== 'receive' || !transfer || transfer.status !== 'AVAILABLE' || loadedId === transfer.id) return;
     let active = true;
     const id = transfer.id;
-    Promise.all([getTexts(id), getFiles(id)])
-      .then(([textPackage, attachments]) => {
+    Promise.all([getTexts(id), getFiles(id), getCodes(id)])
+      .then(([textPackage, attachments, codePackage]) => {
         if (active) {
           setReceivedTexts(textPackage.items);
           setReceivedFiles(attachments);
+          setReceivedCodes(codePackage.items);
           setLoadedId(id);
           setError('');
         }
@@ -204,7 +214,10 @@ export default function App() {
     setTransfer(null);
     setDevices(emptyPair);
     setReceivedTexts([]);
+    setReceivedCodes([]);
     setReceivedFiles([]);
+    setHexInput('');
+    setHexError('');
     setLoadedId('');
     setProgress('');
     setError('');
@@ -222,6 +235,7 @@ export default function App() {
   function newPackage() {
     clearTransfer();
     setTexts([]);
+    setCodes([]);
     setFiles([]);
     setFileInputKey(value => value + 1);
     setMode('send');
@@ -281,6 +295,24 @@ export default function App() {
     });
   }
 
+  function verifyHex() {
+    if (!transfer || busy || !/^[0-9A-F]{2}$/.test(hexInput.toUpperCase())) return;
+    const id = transfer.id;
+    setHexError('');
+    void run(async () => {
+      try {
+        setTransfer(await verifyShortCode(id, hexInput.toUpperCase()));
+        setHexInput('');
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 400) {
+          setHexError(t('wrongHexCode'));
+          setHexInput('');
+          return;
+        }
+        throw err;
+      }
+    });
+  }
   function confirm() {
     if (!transfer) return;
     const id = transfer.id;
@@ -302,28 +334,33 @@ export default function App() {
     }
     const total = files.reduce((sum, file) => sum + file.size, 0)
       + picked.reduce((sum, file) => sum + file.size, 0)
-      + texts.reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0);
+      + texts.reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0)
+      + codes.reduce((sum, code) => sum + new TextEncoder().encode(code.code).length, 0);
     if (total > MAX_PACKAGE) { setError(t('tooLarge')); return; }
     setFiles(previous => [...previous, ...picked]);
     setError('');
   }
 
   const nonemptyTexts = texts.filter(text => text.trim().length > 0);
+  const nonemptyCodes = codes.filter(code => code.code.trim().length > 0);
   const packageBytes = files.reduce((sum, f) => sum + f.size, 0)
-    + nonemptyTexts.reduce((sum, value) => sum + new TextEncoder().encode(value).length, 0);
+    + nonemptyTexts.reduce((sum, value) => sum + new TextEncoder().encode(value).length, 0)
+    + nonemptyCodes.reduce((sum, code) => sum + new TextEncoder().encode(code.code).length, 0);
   const invalidText = nonemptyTexts.some(text => text.length > 10000);
-  const canSend = (nonemptyTexts.length + files.length > 0)
-    && !invalidText && packageBytes <= MAX_PACKAGE && nonemptyTexts.length <= MAX_TEXTS;
+  const canSend = (nonemptyTexts.length + files.length + nonemptyCodes.length > 0)
+    && !invalidText && packageBytes <= MAX_PACKAGE
+    && nonemptyTexts.length <= MAX_TEXTS && nonemptyCodes.length <= MAX_CODES;
   const isSender = mode === 'send';
   const mineConfirmed = transfer ? (isSender ? transfer.senderConfirmed : transfer.receiverConfirmed) : false;
   const connected = transfer && ['WAITING_FOR_CONFIRMATION', 'TRANSFERRING', 'AVAILABLE'].includes(transfer.status);
   const canAutoConfirm = transfer?.status === 'WAITING_FOR_CONFIRMATION'
-    && !mineConfirmed && !autoConfirmPaused && Boolean(devices.sender && devices.receiver);
+    && !transfer.verificationRequired && !mineConfirmed && !autoConfirmPaused && Boolean(devices.sender && devices.receiver);
   const remaining = transfer?.expiresAt
     ? Math.max(0, Math.ceil((Date.parse(transfer.expiresAt) - clock) / 1000)) : 0;
   const codeExpired = isSender && transfer && (
     transfer.status === 'EXPIRED'
     || (transfer.status === 'WAITING_FOR_RECEIVER' && remaining === 0)
+    || (transfer.status === 'WAITING_FOR_CONFIRMATION' && transfer.verificationRequired && remaining === 0)
   );
 
   // Each side separately confirms only after a visible review period.
@@ -352,9 +389,14 @@ export default function App() {
       try {
         // Check PNG signatures before uploading text or any attachment.
         await validateSelectedFiles(files);
+        await preflightImages(files);
         if (nonemptyTexts.length) {
           setProgress(t('uploadingTexts'));
           await uploadTexts(id, nonemptyTexts);
+        }
+        if (nonemptyCodes.length) {
+          setProgress(t('uploadingCodes'));
+          await uploadCodes(id, nonemptyCodes);
         }
         for (const [index, file] of files.entries()) {
           setProgress(t('uploadingFile', index + 1, files.length, file.name));
@@ -413,7 +455,7 @@ export default function App() {
   }
 
   function editor() {
-    return <section className="surface editorPanel">
+    return <><section className="surface editorPanel">
       {texts.map((value, index) => <div className="editorItem" key={index}>
         <div className="itemHeading"><strong>{t('text')} {index + 1}</strong>
           <button type="button" className="removeMinus" aria-label={`${t('remove')} ${t('text')} ${index + 1}`} title={t('remove')} onClick={() => setTexts(previous => previous.filter((_, i) => i !== index))}><span className="removeMinusGlyph" aria-hidden="true"/></button>
@@ -421,8 +463,21 @@ export default function App() {
         <textarea value={value} maxLength={10000} placeholder={t('textPlaceholder')}
           onChange={e => setTexts(previous => previous.map((text, i) => i === index ? e.target.value : text))} />
       </div>)}
-      <button className="outlineButton" disabled={busy || texts.length >= MAX_TEXTS}
-        onClick={() => setTexts(previous => [...previous, ''])}>{t('addText')}</button>
+      {codes.map((draft,index) => <CodeSnippetEditor key={index} index={index} draft={draft} disabled={busy}
+        onChange={next => setCodes(previous => previous.map((code,i)=>i===index?next:code))}
+        onRemove={() => setCodes(previous => previous.filter((_,i)=>i!==index))}/>)}
+      <div className="sendixEditorButtons">
+        <button className="outlineButton" disabled={busy || texts.length >= MAX_TEXTS}
+          onClick={() => setTexts(previous => [...previous, ''])}>
+          <svg className="sendixInlineIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{t('addText')}
+        </button>
+        <button className="outlineButton" disabled={busy || codes.length >= MAX_CODES}
+          onClick={() => setCodes(previous => [...previous, {title:'',language:'python',code:''}])}>
+          <svg className="sendixInlineIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4m-4-11-4 14"/></svg>{t('addCode')}
+        </button>
+      </div>
+    </section>
+    <section className="surface editorPanel sendixAttachmentsCard">
       <label htmlFor="files" className="fieldLabel">{t('attachments')}</label>
       <input key={fileInputKey} id="files" className="fileInput" type="file"
         accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,image/*,application/pdf,text/plain"
@@ -433,10 +488,9 @@ export default function App() {
         <button className="removeMinus" disabled={busy} aria-label={`${t('remove')} ${file.name}`} title={t('remove')}
           onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}><span className="removeMinusGlyph" aria-hidden="true"/></button>
       </div>)}
-      <p className="packageSummary">{t('package')}: <b>{formatSize(packageBytes)}</b> / 20 MiB · {files.length}/10 {t('files')} · {nonemptyTexts.length}/10 {t('texts')}</p>
-    </section>;
+      <p className="packageSummary">{t('package')}: <b>{formatSize(packageBytes)}</b> / 20 MiB · {files.length}/10 {t('files')}  · {nonemptyTexts.length}/10 {t('texts')} · {nonemptyCodes.length}/10 {t('codes')}</p>
+    </section></>;
   }
-
   function ownDevice() {
     if (!deviceInfoOpen) return null;
     return <section id="sendix-device-details" className="surface deviceSettings">
@@ -507,7 +561,7 @@ export default function App() {
           </button>}
         </div>
 
-        {transfer?.status === 'WAITING_FOR_CONFIRMATION' && <aside className="pairingReviewNotice" role="note">
+        {transfer?.status === 'WAITING_FOR_CONFIRMATION' && !transfer.verificationRequired && <aside className="pairingReviewNotice" role="note">
           <span className="reviewNoticeIcon" aria-hidden="true">ⓘ</span>
           <div><strong>{t('pairingImportant')}</strong><span>{t('reviewDevicesWarning')}</span></div>
         </aside>}
@@ -524,6 +578,33 @@ export default function App() {
             </>}
           </section>}
 
+        {isSender && transfer?.status === 'WAITING_FOR_CONFIRMATION' && transfer.verificationRequired &&
+          <section className="surface patternPanel sendixHexPanel">
+            <p className="eyebrow">{t('shortCodeTitle')}</p>
+            {remaining > 0 ? <div className="sendixHexLayout">
+              <strong className="sendixHexValue" aria-label={t('shortCodeTitle')}>{transfer.code}</strong>
+              <PatternWatch seconds={remaining} label={t('secondsLeft', remaining)}/>
+            </div> : <>
+              <p className="expiredMessage">{t('pairingExpired')}</p>
+              <button className="primary" onClick={clearTransfer}>{t('makeNewPattern')}</button>
+            </>}
+            <p className="muted">{t('shortCodeHintSender')}</p>
+          </section>}
+        {!isSender && transfer?.status === 'WAITING_FOR_CONFIRMATION' && transfer.verificationRequired &&
+          <form className="surface patternPanel sendixHexPanel" onSubmit={event => {event.preventDefault(); verifyHex();}}>
+            <label className="fieldLabel" htmlFor="sendix-hex">{t('shortCodeTitle')}</label>
+            <p className="muted">{t('shortCodeHintReceiver')}</p>
+            <div className="sendixHexLayout">
+              <input id="sendix-hex" className="sendixHexInput" inputMode="text"
+                autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={2}
+                value={hexInput} onChange={event => {setHexInput(event.target.value.toUpperCase().replace(/[^0-9A-F]/g,''));setHexError('');}}
+                placeholder="00" aria-label={t('shortCodeTitle')}/>
+              <PatternWatch seconds={remaining} label={t('secondsLeft', remaining)}/>
+            </div>
+            {hexError && <p className="patternError" role="alert">{hexError}</p>}
+            <button type="submit" className="primary" disabled={busy || remaining === 0 || hexInput.length !== 2}>{t('verifyShortCode')}</button>
+            {remaining === 0 && <p className="patternError">{t('pairingExpired')}</p>}
+          </form>}
         {!transfer && !isSender && <form className="surface patternPanel"
           onSubmit={event => { event.preventDefault(); pair(); }}>
           <label className="fieldLabel">{t('enterPattern')}</label>
@@ -581,6 +662,15 @@ export default function App() {
             </div>
             <p className="selectableText">{item.text}</p>
           </article>)}
+          {receivedCodes.map((item, index) => <article className="sendixReceivedCode" key={item.id}>
+            <div className="sendixReceivedCodeHeader"><strong>{snippetName(item,index)}</strong>
+              <button className="copyIconButton" title={t('copyCodeSnippet')}
+                aria-label={t('copyCodeSnippet')} onClick={() => void copy(item.code, `code-${item.id}`)}>
+                {feedback?.id === `code-${item.id}` ? '✓' : '⧉'}
+              </button>
+            </div>
+            <CodePreview source={item.code} language={item.language}/>
+          </article>)}
           {receivedFiles.map(attachment => <div key={attachment.id} className="fileRow">
             <span className="fileName">{attachment.filename} <small className="muted">· {formatSize(attachment.sizeBytes)}</small></span>
             <button className={`outlineButton ${feedback?.id === `file-${attachment.id}` ? 'pulseSuccess' : ''}`}
@@ -619,7 +709,7 @@ export default function App() {
             <div className="autoConfirmBar" aria-hidden="true"><span style={{ width: `${100 * (AUTO_CONFIRM_SECONDS - autoConfirmRemaining) / AUTO_CONFIRM_SECONDS}%` }}/></div>
             <button type="button" className="autoConfirmPause" onClick={() => setAutoConfirmPaused(true)}>{t('pauseConfirmation')}</button>
           </div>}
-          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !mineConfirmed && !canAutoConfirm && <button className="primary confirmConnectionButton"
+          {transfer.status === 'WAITING_FOR_CONFIRMATION' && !transfer.verificationRequired && !mineConfirmed && !canAutoConfirm && <button className="primary confirmConnectionButton"
             disabled={busy || !devices.sender || !devices.receiver} onClick={confirm}>{t('confirm')}</button>}
           {transfer.status === 'WAITING_FOR_CONFIRMATION' && mineConfirmed && <p className="muted">{t('waitingOther')}</p>}
           {transfer.status === 'TRANSFERRING' && isSender && <p className="success">✓ {t('bothConfirmed')}</p>}

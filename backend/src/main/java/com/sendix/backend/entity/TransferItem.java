@@ -21,6 +21,12 @@ public class TransferItem {
     @Column(name = "text_content", columnDefinition = "TEXT")
     private String textContent;
 
+    @Column(name = "code_title", length = 120)
+    private String codeTitle;
+
+    @Column(name = "code_language", length = 24)
+    private String codeLanguage;
+
     @Column(name = "original_filename", length = 255)
     private String originalFilename;
 
@@ -63,9 +69,20 @@ public class TransferItem {
         return item;
     }
 
-    public UUID getId() {
-        return id;
+        public static TransferItem code(UUID transferId, String title, String language, String source) {
+        TransferItem item = new TransferItem();
+        item.transferId = transferId;
+        item.itemType = "CODE";
+        item.codeTitle = title;
+        item.codeLanguage = language;
+        item.textContent = source;
+        item.createdAt = Instant.now();
+        return item;
     }
+
+    public String getCodeTitle() { return codeTitle; }
+    public String getCodeLanguage() { return codeLanguage; }
+    public UUID getId() { return id; }
 
     public UUID getTransferId() {
         return transferId;

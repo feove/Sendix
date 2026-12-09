@@ -41,6 +41,9 @@ public class Transfer {
     @Column(name = "receiver_confirmed", nullable = false)
     private boolean receiverConfirmed;
 
+    @Column(name = "verification_code_verified", nullable = false)
+    private boolean verificationCodeVerified;
+
     protected Transfer() {
     }
 
@@ -88,9 +91,8 @@ public class Transfer {
         return senderConfirmed;
     }
 
-    public boolean isReceiverConfirmed() {
-        return receiverConfirmed;
-    }
+        public boolean isReceiverConfirmed() { return receiverConfirmed; }
+    public boolean isVerificationCodeVerified() { return verificationCodeVerified; }
 
     public boolean isCodeExpired() {
         return !Instant.now().isBefore(codeExpiresAt);
@@ -101,7 +103,17 @@ public class Transfer {
             throw new IllegalStateException("Transfer cannot be paired");
         }
         this.receiverSessionId = receiverSessionId;
+        // The second stage starts only after a receiver successfully draws the pattern.
+        this.codeExpiresAt = Instant.now().plusSeconds(60);
+        this.verificationCodeVerified = false;
         this.status = TransferStatus.WAITING_FOR_CONFIRMATION;
+    }
+
+    public void markVerificationCodeVerified() {
+        if (status != TransferStatus.WAITING_FOR_CONFIRMATION || verificationCodeVerified) {
+            throw new IllegalStateException("Verification is not pending");
+        }
+        verificationCodeVerified = true;
     }
 
     public void confirmSender() {

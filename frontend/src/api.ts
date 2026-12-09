@@ -1,12 +1,14 @@
 import JSZip from 'jszip';
 
 export type TransferStatus = 'WAITING_FOR_RECEIVER' | 'WAITING_FOR_CONFIRMATION' | 'TRANSFERRING' | 'AVAILABLE' | 'CANCELLED' | 'EXPIRED';
-export type Transfer = { id: string; code: string | null; status: TransferStatus; expiresAt: string; senderConfirmed: boolean; receiverConfirmed: boolean };
+export type Transfer = { id: string; code: string | null; status: TransferStatus; expiresAt: string; senderConfirmed: boolean; receiverConfirmed: boolean; verificationRequired: boolean };
 export type PairResult = { transferId: string; status: TransferStatus };
 export type DeviceInfo = { deviceType: string; browser: string; operatingSystem: string; timezone: string; locationLabel: string | null };
 export type DevicePair = { sender: DeviceInfo | null; receiver: DeviceInfo | null };
 export type TextItem = { id: string; text: string; createdAt: string };
 export type Attachment = { id: string; filename: string; mediaType: string; sizeBytes: number };
+export type CodeSnippetDraft = { title: string; language: string; code: string };
+export type CodeItem = CodeSnippetDraft & { id: string; createdAt: string };
 
 export class ApiError extends Error {
   readonly status: number;
@@ -52,6 +54,13 @@ export const getTransfer = (id: string) => api<Transfer>(`/transfers/${id}`);
 export const pairTransfer = (pattern: string) => api<PairResult>('/transfers/pair', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pattern }),
 });
+export const verifyShortCode = (id: string, code: string) => api<Transfer>(`/transfers/${id}/verify-code`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+});
+export const uploadCodes = (id: string, codes: CodeSnippetDraft[]) => api(`/transfers/${id}/codes`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ codes }),
+});
+export const getCodes = (id: string) => api<{ transferId: string; items: CodeItem[] }>(`/transfers/${id}/codes`);
 export const confirmTransfer = (id: string) => api(`/transfers/${id}/confirm`, { method: 'POST' });
 export const publishDevice = (id: string, info: DeviceInfo) => api<DevicePair>(`/transfers/${id}/devices/me`, {
   method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(info),

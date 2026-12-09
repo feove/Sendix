@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://sendix-svif.onrender.com/">
-    <img src="frontend/public/sendix-symbol.png" alt="Sendix logo" width="104" />
+    <img src="docs/assets/sendix-badge.png" alt="Sendix logo" width="104" />
   </a>
 
   # Sendix
@@ -20,6 +20,8 @@
   ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)
 </div>
 
+![Sendix home screenshot](docs/assets/sendix-home.png)
+
 ---
 
 ## What is Sendix?
@@ -28,28 +30,29 @@ Sendix is a lightweight web app for moving notes, links, PDFs, and photos from o
 
 ### Features
 
-- **Pattern Lock pairing:** draw a 6–9-dot pattern and reproduce it on the receiving device.
-- **Short-lived pairing:** the receiver has **60 seconds** to match the pattern.
+- **Two-step pairing:** draw a 6–9-dot pattern, then the receiver enters a sender-only 2-character hexadecimal verification code.
+- **Short-lived pairing:** 60 seconds for the pattern, followed by a new 60-second deadline for the hex check.
 - **Device review:** view browser-reported device details before connecting. Both devices have an eight-second automatic confirmation countdown, with an option to pause and review manually.
-- **Text and attachments:** share notes, URLs, PDF, PNG, JPG/JPEG, WebP, and TXT files.
+- **Text, code, and attachments:** share notes, formatted code snippets with line numbers and syntax highlighting, PDFs, PNG, JPG/JPEG, WebP, and TXT files.
 - **Convenient downloads:** download individual files or all attachments as a ZIP.
 - **A simple interface:** dark/light mode, English/French, touch and mouse support.
 - **Automatic expiration and cleanup** of temporary transfers and attachments.
 
 ## How it works
 
-1. **Send:** add text or files, draw your pattern, and press **OK**.
-2. **Receive:** open Sendix on the second device, reproduce the pattern, and press **OK**.
-3. **Review:** check the device information. The connection confirms automatically after a short countdown unless you pause it.
-4. **Transfer:** send the package and download it on the receiving device.
+1. **Send:** prepare text, code snippets or attachments, draw a pattern, and press **OK**.
+2. **Receive:** draw the matching pattern within 60 seconds.
+3. **Double-check:** a 2-digit hex code appears on the sender. The receiver enters it within the next 60 seconds.
+4. **Review:** inspect device information. Connection approval happens after a brief countdown unless paused.
+5. **Transfer:** send the package, then download files or copy snippets on the receiving device.
 
-**Current limits:** up to **10 files** (10 MiB each), **20 MiB** in total per package, and **10 text entries** (up to 10,000 characters each).
+**Current limits:** up to **10 files** (10 MiB each), **20 MiB** in total per package, **10 text entries** and **10 code snippets** (up to 10,000 characters each).
 
 ## Tech stack & hosting
 
 | Layer | Technology | Role |
 | --- | --- | --- |
-| Frontend | React, TypeScript, Vite | Web interface and pattern grid |
+| Frontend | React, TypeScript, Vite | Web interface, pattern grid, and code editor |
 | Backend | Java, Spring Boot | API, pairing, sessions, and transfer logic |
 | Database | PostgreSQL, Spring Data JPA, Flyway | Transfer metadata and schema migrations |
 | File storage | Cloudflare R2 | Temporary uploaded attachments |
@@ -105,6 +108,7 @@ With the local backend and PostgreSQL running:
 cd backend && ./mvnw test && cd ..
 cd frontend && npm run build && cd ..
 
+bash scripts/tests/test_m19_source.sh
 bash scripts/tests/test_pattern_pairing.sh
 bash scripts/tests/test_security.sh
 bash scripts/tests/test_package_files_e2e.sh
@@ -120,7 +124,7 @@ Additional frontend and upload regression checks live in [`scripts/tests/`](scri
 
 ## Security & privacy notes
 
-Sendix uses short-lived, rate-limited pattern matching and temporary files. Patterns are not returned by the API, and production pattern fingerprints use a server-side secret. **A pattern is a convenient pairing mechanism, not proof of someone's identity.** Device information is reported by browsers and may be inaccurate. Review it before accepting a connection.
+Sendix uses short-lived, rate-limited pattern matching, a short hex confirmation step, and temporary files. Patterns are not returned by the API, and production pattern fingerprints use a server-side secret. **A pattern and two-character hex code help prevent mistakes, but they are not proof of someone's identity: a two-digit hex code has only 256 possibilities.** Device information is reported by browsers and may be inaccurate. Review it before accepting a connection.
 
 Sendix uses HTTPS on the public site, but **it is not an end-to-end encrypted file-sharing service**. Files are processed by the backend and stored temporarily in Cloudflare R2. Avoid using it for highly sensitive files unless you have evaluated the implementation and threat model.
 

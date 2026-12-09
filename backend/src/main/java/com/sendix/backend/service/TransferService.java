@@ -14,6 +14,10 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.security.MessageDigest;
+import java.security.GeneralSecurityException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -67,7 +71,8 @@ public class TransferService {
     }
 
     public record TransferResponse(UUID id, String code, TransferStatus status,
-            Instant expiresAt, boolean senderConfirmed, boolean receiverConfirmed) {
+            Instant expiresAt, boolean senderConfirmed, boolean receiverConfirmed,
+            boolean verificationRequired) {
     }
 
     public record PairResponse(UUID transferId, TransferStatus status) {
@@ -117,7 +122,9 @@ public class TransferService {
     }
 
     private void requireNotExpired(Transfer t) {
-        if (retentionPolicy.isExpired(t)) {
+        if (retentionPolicy.isExpired(t)
+                || (t.getStatus() == TransferStatus.WAITING_FOR_CONFIRMATION
+                    && !t.isVerificationCodeVerified() && t.isCodeExpired())) {
             throw new ResponseStatusException(HttpStatus.GONE, "Transfer expired");
         }
     }
@@ -131,7 +138,7 @@ public class TransferService {
     private long existingPackageBytes(UUID transferId) {
         long sum = 0;
         for (TransferItem item : itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId)) {
-            sum += "TEXT".equals(item.getItemType())
+            sum += ("TEXT".equals(item.getItemType()) || "CODE".equals(item.getItemType()))
                     ? item.getTextContent().getBytes(StandardCharsets.UTF_8).length
                     : item.getSizeBytes();
         }
@@ -191,6 +198,44 @@ public class TransferService {
         return new PairResponse(transfer.getId(), transfer.getStatus());
     }
 
+    // Two characters are a human-readable matching check, NOT a strong authentication factor.
+    // Generate deterministically with HMAC so only the sender can retrieve it; it is never stored raw.
+    private String verificationCode(UUID transferId) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(patternKey, "HmacSHA256"));
+            byte[] digest = mac.doFinal(("sendix-hex-stage:" + transferId)
+                    .getBytes(StandardCharsets.UTF_8));
+            return String.format(Locale.ROOT, "%02X", digest[0] & 0xff);
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("HMAC-SHA256 unavailable", ex);
+        }
+    }
+
+    @Transactional
+    public TransferResponse verifyCode(UUID transferId, String sessionToken, String code) {
+        UUID receiverId = requireSession(sessionToken);
+        Transfer transfer = repository.findByIdForUpdate(transferId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!receiverId.equals(transfer.getReceiverSessionId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        requireNotExpired(transfer);
+        if (transfer.getStatus() != TransferStatus.WAITING_FOR_CONFIRMATION
+                || transfer.isVerificationCodeVerified()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Verification not pending");
+        }
+        String expected = verificationCode(transferId);
+        String submitted = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
+        if (!submitted.matches("[0-9A-F]{2}") || !MessageDigest.isEqual(
+                submitted.getBytes(StandardCharsets.US_ASCII),
+                expected.getBytes(StandardCharsets.US_ASCII))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Incorrect verification code");
+        }
+        transfer.markVerificationCodeVerified();
+        return toResponse(transfer, false);
+    }
+
     @Transactional
     public ConfirmationResponse confirmTransfer(UUID transferId, String sessionToken) {
 
@@ -205,6 +250,9 @@ public class TransferService {
         if (!sender && !receiver)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         requireNotExpired(transfer);
+        if (!transfer.isVerificationCodeVerified()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Verify the two-character code first");
+        }
         if (transfer.getStatus() != TransferStatus.WAITING_FOR_CONFIRMATION
                 && transfer.getStatus() != TransferStatus.TRANSFERRING) {
 
@@ -244,6 +292,69 @@ public class TransferService {
         List<TransferItem> saved = itemRepository.saveAllAndFlush(
                 texts.stream().map(s -> new TransferItem(transferId, s)).toList());
         return new TextPackageResponse(transferId, saved.stream().map(this::toTextItemResponse).toList());
+    }
+
+    public record CodeSubmission(String title, String language, String code) {}
+    public record CodeItemResponse(UUID id, String title, String language,
+                                   String code, Instant createdAt) {}
+    public record CodePackageResponse(UUID transferId, List<CodeItemResponse> items) {}
+
+    @Transactional
+    public CodePackageResponse uploadCodes(UUID transferId, String sessionToken,
+                                           List<CodeSubmission> codes) {
+        UUID senderId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForSender(transferId, senderId);
+        requireTransferring(transfer);
+        if (codes == null || codes.isEmpty() || codes.size() > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide 1 to 10 code snippets");
+        }
+        List<TransferItem> existing = itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId);
+        if (existing.stream().anyMatch(item -> "CODE".equals(item.getItemType()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Code snippets already uploaded");
+        }
+        long bytes = 0;
+        List<TransferItem> prepared = new java.util.ArrayList<>();
+        java.util.Set<String> accepted = java.util.Set.of("python", "java", "bash", "javascript",
+                "typescript", "json", "html", "css", "sql", "text");
+        for (int i = 0; i < codes.size(); i++) {
+            CodeSubmission code = codes.get(i);
+            if (code == null || code.code() == null || code.code().isBlank()
+                    || code.code().length() > 10000 || code.language() == null
+                    || !accepted.contains(code.language())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid code snippet");
+            }
+            String title = code.title() == null || code.title().isBlank()
+                    ? code.language() + "-script-" + (i + 1) : code.title().trim();
+            if (title.length() > 120 || title.contains("\r") || title.contains("\n")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid snippet title");
+            }
+            bytes += code.code().getBytes(StandardCharsets.UTF_8).length;
+            prepared.add(TransferItem.code(transferId, title, code.language(), code.code()));
+        }
+        if (existingPackageBytes(transferId) + bytes > MAX_PACKAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Package limit is 20 MiB");
+        }
+        return new CodePackageResponse(transferId,
+                itemRepository.saveAllAndFlush(prepared).stream()
+                        .map(this::toCodeItemResponse).toList());
+    }
+
+    @Transactional(readOnly = true)
+    public CodePackageResponse getCodes(UUID transferId, String sessionToken) {
+        UUID receiverId = requireSession(sessionToken);
+        Transfer transfer = requireTransferForReceiver(transferId, receiverId);
+        if (transfer.getStatus() != TransferStatus.AVAILABLE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Package not yet available");
+        }
+        return new CodePackageResponse(transferId,
+                itemRepository.findAllByTransferIdOrderByCreatedAtAscIdAsc(transferId).stream()
+                        .filter(item -> "CODE".equals(item.getItemType()))
+                        .map(this::toCodeItemResponse).toList());
+    }
+
+    private CodeItemResponse toCodeItemResponse(TransferItem item) {
+        return new CodeItemResponse(item.getId(), item.getCodeTitle(),
+                item.getCodeLanguage(), item.getTextContent(), item.getCreatedAt());
     }
 
     @Transactional(readOnly = true)
@@ -323,12 +434,40 @@ public class TransferService {
 
     // Lightweight format signatures. These are not full image decoders or malware
     // scans.
-    private boolean isJpeg(byte[] data) {
-        return data.length >= 4
-                && (data[0] & 0xff) == 0xff && (data[1] & 0xff) == 0xd8
-                && (data[2] & 0xff) == 0xff
-                && (data[data.length - 2] & 0xff) == 0xff
-                && (data[data.length - 1] & 0xff) == 0xd9;
+    // Lightweight JPEG structure validation; do not fully decode on the server.
+    // Cameras can append metadata after the JPEG end marker.
+    static boolean isJpeg(byte[] data) {
+        if (data.length < 16 || (data[0] & 0xff) != 0xff
+                || (data[1] & 0xff) != 0xd8 || (data[2] & 0xff) != 0xff) {
+            return false;
+        }
+        final int trailerLimit = 65536;
+        final int begin = Math.max(3, data.length - 2 - trailerLimit);
+        boolean foundEnd = false;
+        for (int i = data.length - 2; i >= begin; i--) {
+            if ((data[i] & 0xff) == 0xff && (data[i + 1] & 0xff) == 0xd9) {
+                foundEnd = true;
+                break;
+            }
+        }
+        if (!foundEnd) return false;
+        try (javax.imageio.stream.ImageInputStream input =
+                javax.imageio.ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(data))) {
+            if (input == null) return false;
+            java.util.Iterator<javax.imageio.ImageReader> candidates = javax.imageio.ImageIO.getImageReaders(input);
+            if (!candidates.hasNext()) return false;
+            javax.imageio.ImageReader reader = candidates.next();
+            try {
+                reader.setInput(input, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                return width > 0 && height > 0 && (long) width * height <= 80_000_000L;
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | RuntimeException ex) {
+            return false;
+        }
     }
 
     private boolean isWebp(byte[] data) {
@@ -417,8 +556,15 @@ public class TransferService {
         boolean expired = transfer.getStatus() == TransferStatus.WAITING_FOR_RECEIVER
                 && transfer.isCodeExpired();
         TransferStatus status = expired ? TransferStatus.EXPIRED : transfer.getStatus();
-        // Never return the raw pattern or its HMAC fingerprint.
-        return new TransferResponse(transfer.getId(), null, status, transfer.getCodeExpiresAt(),
-                transfer.isSenderConfirmed(), transfer.isReceiverConfirmed());
+        // Never expose the pattern or its fingerprint. The two-digit code is sender-only.
+        boolean needsVerification = status == TransferStatus.WAITING_FOR_CONFIRMATION
+                && !transfer.isVerificationCodeVerified();
+        if (needsVerification && transfer.isCodeExpired()) {
+            status = TransferStatus.EXPIRED;
+            needsVerification = false;
+        }
+        String code = isSender && needsVerification ? verificationCode(transfer.getId()) : null;
+        return new TransferResponse(transfer.getId(), code, status, transfer.getCodeExpiresAt(),
+                transfer.isSenderConfirmed(), transfer.isReceiverConfirmed(), needsVerification);
     }
 }
