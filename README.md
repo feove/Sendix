@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://sendix-svif.onrender.com/">
-    <img src=".github/sendix_logo_readme.png" alt="Sendix: blue S logo on a white circular badge with a thin dark border" width="112" />
+    <img src=".github/sendix_logo_readme.png" alt="Sendix: blue S logo on a white circular badge with a thin dark border" width="140" />
   </a>
 
   # Sendix
