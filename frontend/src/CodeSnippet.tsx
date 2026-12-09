@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { CodeSnippetDraft } from './api';
+import { translate, type Language } from './i18n';
 import './CodeSnippet.css';
 
 export const CODE_LANGUAGES = ['python', 'java', 'bash', 'javascript', 'typescript', 'json', 'html', 'css', 'sql', 'text'] as const;
@@ -29,42 +30,60 @@ function coloredLine(line: string, language: string) {
   return <>{parts.map((part, i) => <span key={i} className={part.category ? `codeToken-${part.category}` : undefined}>{part.value}</span>)}</>;
 }
 
-export function CodePreview({source, language}: {source: string; language: string}) {
+// sendix-m19-ui-polish: Both sender and receiver may collapse the code preview.
+export function CodePreview({source, language, uiLanguage = 'en'}: {source: string; language: string; uiLanguage?: Language}) {
+  const [expanded, setExpanded] = useState(true);
+  const previewId = useId();
   const lines = useMemo(() => source.replace(/\r\n?/g, '\n').split('\n'), [source]);
-  return <div className="sendixCodePreview" role="region" aria-label={`${language} code preview`}>
-    <div className="sendixCodeLanguage">{language}</div>
-    <div className="sendixCodePre">{lines.map((line, i) => <div className="sendixCodeLine" key={i}>
-      <span className="sendixCodeLineNumber" aria-hidden="true">{i + 1}</span>
-      <code>{coloredLine(line, language)}</code>
-    </div>)}</div>
+  return <div className="sendixCodePreviewWrapper">
+    <div className="sendixCodePreviewToolbar">
+      <span className="sendixCodePreviewLanguage">{language}</span>
+      <button type="button" className="sendixCodePreviewToggle"
+        aria-expanded={expanded} aria-controls={previewId}
+        onClick={() => setExpanded(current => !current)}>
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {expanded ? <path d="m18 15-6-6-6 6"/> : <path d="m6 9 6 6 6-6"/>}
+        </svg>
+        {translate(uiLanguage, expanded ? 'hidePreview' : 'showPreview')}
+      </button>
+    </div>
+    {expanded && <div className="sendixCodePreview" id={previewId}
+      role="region" aria-label={`${language} ${translate(uiLanguage, 'codePreview')}`}>
+      <div className="sendixCodePre">{lines.map((line, i) => <div className="sendixCodeLine" key={i}>
+        <span className="sendixCodeLineNumber" aria-hidden="true">{i + 1}</span>
+        <code>{coloredLine(line, language)}</code>
+      </div>)}</div>
+    </div>}
   </div>;
 }
 
-export default function CodeSnippetEditor({draft, index, onChange, onRemove, disabled}: {
+export default function CodeSnippetEditor({draft, index, onChange, onRemove, disabled, uiLanguage = 'en'}: {
   draft: CodeSnippetDraft;
   index: number;
   onChange: (next: CodeSnippetDraft) => void;
   onRemove: () => void;
   disabled: boolean;
+  uiLanguage?: Language;
 }) {
   return <div className="sendixCodeEditor">
     <div className="itemHeading"><strong>{snippetName(draft, index)}</strong>
-      <button type="button" className="removeMinus" disabled={disabled} onClick={onRemove} aria-label={`Remove snippet ${index+1}`}>
+      <button type="button" className="removeMinus" disabled={disabled} onClick={onRemove} aria-label={`${translate(uiLanguage, 'removeSnippet')} ${index+1}`}>
         <span className="removeMinusGlyph" aria-hidden="true"/>
       </button>
     </div>
     <div className="sendixCodeOptions">
-      <input aria-label="Code title (optional)" maxLength={120} value={draft.title}
+      <input aria-label={translate(uiLanguage, 'codeTitle')} maxLength={120} value={draft.title}
         placeholder={snippetName({...draft,title:''},index)} disabled={disabled}
         onChange={event=>onChange({...draft,title:event.target.value})}/>
-      <select aria-label="Code language" value={draft.language} disabled={disabled}
+      <select aria-label={translate(uiLanguage, 'codeLanguage')} value={draft.language} disabled={disabled}
         onChange={event=>onChange({...draft,language:event.target.value})}>
         {CODE_LANGUAGES.map(language=><option key={language} value={language}>{language}</option>)}
       </select>
     </div>
-    <textarea className="sendixCodeTextarea" aria-label={`Source code ${index + 1}`} value={draft.code}
-      placeholder="Paste your code or shell commands…" maxLength={10000} spellCheck={false} disabled={disabled}
+    <textarea className="sendixCodeTextarea" aria-label={`${translate(uiLanguage, 'codeSource')} ${index + 1}`} value={draft.code}
+      placeholder={translate(uiLanguage, 'codePlaceholder')} maxLength={10000} spellCheck={false} disabled={disabled}
       onChange={event=>onChange({...draft,code:event.target.value})}/>
-    {draft.code && <CodePreview source={draft.code} language={draft.language}/ >}
+    {draft.code && <CodePreview source={draft.code} language={draft.language} uiLanguage={uiLanguage}/>}
   </div>;
 }

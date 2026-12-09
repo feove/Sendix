@@ -44,25 +44,42 @@ for file in "${files[@]}"; do
   [[ -f "$file" ]] || { echo "Missing file: $file" >&2; exit 2; }
 done
 
-curl -fsS --max-time 45 -c "$TMP/sender.cookies" -X POST "$BASE/api/sessions" >/dev/null
-curl -fsS --max-time 45 -c "$TMP/receiver.cookies" -X POST "$BASE/api/sessions" >/dev/null
-transfer="$(curl -fsS --max-time 45 -b "$TMP/sender.cookies" -H 'Content-Type: application/json' \
+# Wake Render Free BEFORE creating sessions (cold starts may exceed 45s).
+if [[ "$BASE" == https://*.onrender.com* ]]; then
+  echo 'Checking Render readiness...'
+  status="$(curl -sS --max-time 135 -o /dev/null -w '%{http_code}' "$BASE/api/sessions/me")" || {
+    echo 'FAIL: Render not ready within 135 seconds' >&2; exit 1;
+  }
+  [[ "$status" == 401 || "$status" == 200 ]] || {
+    echo "FAIL: Render readiness HTTP $status" >&2; exit 1;
+  }
+fi
+
+curl -fsS --max-time 90 -c "$TMP/sender.cookies" -X POST "$BASE/api/sessions" >/dev/null
+curl -fsS --max-time 90 -c "$TMP/receiver.cookies" -X POST "$BASE/api/sessions" >/dev/null
+transfer="$(curl -fsS --max-time 90 -b "$TMP/sender.cookies" -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg p "$pattern" '{pattern:$p}')" "$BASE/api/transfers")"
 id="$(jq -r '.id' <<<"$transfer")"
 [[ -n "$id" && "$id" != null ]] || { echo 'FAIL: no transfer ID' >&2; exit 1; }
 [[ "$(jq -r '.code // empty' <<<"$transfer")" == '' ]] || { echo 'FAIL: secret leaked' >&2; exit 1; }
 echo 'PASS: created hidden-pattern transfer'
 
-curl -fsS --max-time 45 -b "$TMP/receiver.cookies" \
+curl -fsS --max-time 90 -b "$TMP/receiver.cookies" \
   -H 'Content-Type: application/json' \
   -d "$(jq -n --arg pattern "$pattern" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" | jq -e '.status == "WAITING_FOR_CONFIRMATION"' >/dev/null
-curl -fsS --max-time 45 -b "$TMP/sender.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
-curl -fsS --max-time 45 -b "$TMP/receiver.cookies" -X POST "$BASE/api/transfers/$id/confirm" \
+# M19: receiver must enter sender-only two-character code.
+m19_hex="$(curl -fsS -b "$TMP/sender.cookies" "$BASE/api/transfers/$id" | jq -r '.code // empty')"
+[[ "$m19_hex" =~ ^[0-9A-F]{2}$ ]] || { echo "FAIL: sender-only hex challenge missing" >&2; exit 1; }
+curl -fsS -b "$TMP/receiver.cookies" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg code "$m19_hex" '{code:$code}')" \
+  "$BASE/api/transfers/$id/verify-code" >/dev/null
+curl -fsS --max-time 90 -b "$TMP/sender.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
+curl -fsS --max-time 90 -b "$TMP/receiver.cookies" -X POST "$BASE/api/transfers/$id/confirm" \
   | jq -e '.status == "TRANSFERRING"' >/dev/null
 echo 'PASS: paired and confirmed sender + receiver'
 
-curl -fsS --max-time 45 -b "$TMP/sender.cookies" \
+curl -fsS --max-time 90 -b "$TMP/sender.cookies" \
   -H 'Content-Type: application/json' -d '{"texts":["Sendix text+file smoke test"]}' \
   "$BASE/api/transfers/$id/texts" >/dev/null
 echo 'PASS: text upload'
@@ -81,9 +98,9 @@ for file in "${files[@]}"; do
   echo "PASS: uploaded $name"
 done
 
-curl -fsS --max-time 45 -b "$TMP/sender.cookies" -X POST "$BASE/api/transfers/$id/complete" \
+curl -fsS --max-time 90 -b "$TMP/sender.cookies" -X POST "$BASE/api/transfers/$id/complete" \
   | jq -e --argjson count "$((${#files[@]} + 1))" '.status == "AVAILABLE" and .itemCount == $count' >/dev/null
-items="$(curl -fsS --max-time 45 -b "$TMP/receiver.cookies" "$BASE/api/transfers/$id/files")"
+items="$(curl -fsS --max-time 90 -b "$TMP/receiver.cookies" "$BASE/api/transfers/$id/files")"
 [[ "$(jq length <<<"$items")" == "${#files[@]}" ]] || { echo 'FAIL: wrong attachment count' >&2; exit 1; }
 for file in "${files[@]}"; do
   name="$(basename "$file")"

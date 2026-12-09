@@ -42,6 +42,19 @@ echo 'PASS: cannot pair with own session (409)'
 
 curl -fsS -b "$TMP/receiver" -H 'Content-Type: application/json' -d "$payload" \
   "$BASE/api/transfers/pair" | jq -e --arg id "$id" '.status == "WAITING_FOR_CONFIRMATION" and .transferId == $id' >/dev/null
+# M19: pattern success alone must not allow confirmation.
+status="$(curl -sS -o /dev/null -w '%{http_code}' -b "$TMP/sender" -X POST   "$BASE/api/transfers/$id/confirm")"
+[[ "$status" == 409 ]] || { echo "FAIL: confirmation without hex succeeded ($status)" >&2; exit 1; }
+echo 'PASS: pattern alone cannot confirm (409)'
+receiver_view="$(curl -fsS -b "$TMP/receiver" "$BASE/api/transfers/$id")"
+[[ "$(jq -r '.code // empty' <<<"$receiver_view")" == '' ]] || { echo 'FAIL: receiver can see hex' >&2; exit 1; }
+echo 'PASS: hex code is sender-only'
+# M19: receiver must enter sender-only two-character code.
+m19_hex="$(curl -fsS -b "$TMP/sender" "$BASE/api/transfers/$id" | jq -r '.code // empty')"
+[[ "$m19_hex" =~ ^[0-9A-F]{2}$ ]] || { echo "FAIL: sender-only hex challenge missing" >&2; exit 1; }
+curl -fsS -b "$TMP/receiver" -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg code "$m19_hex" '{code:$code}')" \
+  "$BASE/api/transfers/$id/verify-code" >/dev/null
 curl -fsS -b "$TMP/sender" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS -b "$TMP/receiver" -X POST "$BASE/api/transfers/$id/confirm" \
   | jq -e '.status == "TRANSFERRING"' >/dev/null

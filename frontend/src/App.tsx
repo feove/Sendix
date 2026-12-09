@@ -70,12 +70,15 @@ function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo
 /* m18-pairing-review-20261208 */
 /* m18-final-polish-20261208 */
 /* sendix-m19-pattern-hex-code-snippets */
+/* sendix-m20-prepare-verify */
 const AUTO_CONFIRM_SECONDS = 8;
 export default function App() {
-  const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr'], 'en'));
+  const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr', 'zh-CN'], 'en'));
   const [theme, setTheme] = useState<Theme>(() => readPreference<Theme>('sendix-theme', ['light', 'dark'], 'light'));
   const t = (key: string, ...args: (number | string)[]) => translate(language, key, ...args);
   const [mode, setMode] = useState<Mode>('home');
+  const [sendStep, setSendStep] = useState<'prepare' | 'verify'>('prepare');
+  const [sendAnimation, setSendAnimation] = useState(false);
   const [ready, setReady] = useState(false);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [devices, setDevices] = useState<DevicePair>(emptyPair);
@@ -231,9 +234,10 @@ export default function App() {
     if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
   }, []);
 
-  function goHome() { clearTransfer(); setMode('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function goHome() { clearTransfer(); setSendStep('prepare'); setMode('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   function newPackage() {
     clearTransfer();
+    setSendStep('prepare');
     setTexts([]);
     setCodes([]);
     setFiles([]);
@@ -243,9 +247,21 @@ export default function App() {
   }
   function receiveAnother() { clearTransfer(); setMode('receive'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
+  function continueToVerification() {
+    if (busy || !canSend) return;
+    void run(async () => {
+      // Local checks only; server still validates every file on upload.
+      await validateSelectedFiles(files);
+      await preflightImages(files);
+      setError('');
+      setSendStep('verify');
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+  }
+
   function startTransfer() {
     // Never retry an expired transfer. Reset it first; the local package draft stays intact.
-    if (codeExpired) return;
+    if (sendStep !== 'verify' || codeExpired) return;
     if (!isValidPattern(senderPattern)) { setError(t('patternInvalid')); return; }
     void run(async () => {
       const created = await createTransfer(encodePattern(senderPattern));
@@ -383,7 +399,8 @@ export default function App() {
   }, [canAutoConfirm, transfer?.id]); // run uses stable React state setters; read id captured above.
 
   function finish() {
-    if (!transfer || !canSend) return;
+    if (!transfer || !canSend || busy) return;
+    setSendAnimation(true);
     const id = transfer.id;
     void run(async () => {
       try {
@@ -417,7 +434,7 @@ export default function App() {
         if (e instanceof Error && e.message.startsWith('The file "')) throw e;
         throw new Error(`${t('uploadFailed')} ${e instanceof Error ? e.message : ''}`);
       }
-    });
+    }).finally(() => setSendAnimation(false));
   }
 
   async function copy(value: string, id: string) {
@@ -463,7 +480,7 @@ export default function App() {
         <textarea value={value} maxLength={10000} placeholder={t('textPlaceholder')}
           onChange={e => setTexts(previous => previous.map((text, i) => i === index ? e.target.value : text))} />
       </div>)}
-      {codes.map((draft,index) => <CodeSnippetEditor key={index} index={index} draft={draft} disabled={busy}
+      {codes.map((draft,index) => <CodeSnippetEditor key={index} index={index} draft={draft} uiLanguage={language} disabled={busy}
         onChange={next => setCodes(previous => previous.map((code,i)=>i===index?next:code))}
         onRemove={() => setCodes(previous => previous.filter((_,i)=>i!==index))}/>)}
       <div className="sendixEditorButtons">
@@ -508,8 +525,12 @@ export default function App() {
           title={theme === 'light' ? t('dark') : t('light')} aria-label={theme === 'light' ? t('dark') : t('light')}>
           {theme === 'light' ? '☾' : '☀'}
         </button>
-        <button className="toolButton languageButton" onClick={() => setLanguage(previous => previous === 'en' ? 'fr' : 'en')}
-          title={t('language')} aria-label={t('language')}>{language.toUpperCase()} <span>⌄</span></button>
+        <select className="toolButton languageButton m20LocaleSelect" value={language}
+          onChange={event => setLanguage(event.target.value as Language)}
+          title={t('language')} aria-label={t('language')}>
+          <option value="en">EN</option><option value="fr">FR</option>
+          <option value="zh-CN">中文</option>
+        </select>
         <a className="toolButton githubLink" href="https://github.com/feove/Sendix"
           target="_blank" rel="noopener noreferrer" title="Sendix on GitHub" aria-label="Sendix repository on GitHub (opens in a new tab)">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
@@ -535,10 +556,10 @@ export default function App() {
     <main className="main">
       {mode === 'home' ? <section className="hero">
         <span className="heroBadge"><img src="/sendix-symbol.png" alt="Sendix logo" className="heroMark"/></span>
-        <p className="eyebrow">{t('tagline')}</p>
+        <p className="eyebrow m20Signature"><em>By Feove</em></p>
         <h1>{t('heroOne')}<br/><em>{t('heroTwo')}</em><span className="heroSpinner" aria-hidden="true"/></h1>
         <div className="choices">
-          <button className="choice" disabled={!ready} onClick={() => { clearTransfer(); setMode('send'); }}>
+          <button className="choice" disabled={!ready} onClick={() => { clearTransfer(); setSendStep('prepare'); setMode('send'); }}>
             <span className="choiceIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V3m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><strong>{t('send')}</strong>
           </button>
           <button className="choice" disabled={!ready} onClick={() => { clearTransfer(); setMode('receive'); }}>
@@ -549,7 +570,7 @@ export default function App() {
       </section> : <section className="panel">
         <button className="back" onClick={goHome}><span className="backArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg></span>{t('back')}</button>
         <div className="panelHeading">
-          <h1 className="panelTitle">{t(isSender ? 'sendTitle' : 'receiveTitle')}</h1>
+          <h1 className="panelTitle">{t(isSender ? (sendStep === 'prepare' ? 'prepareTitle' : 'verifyTitle') : 'receiveTitle')}</h1>
           {transfer && <button type="button" className={`panelInfoButton ${deviceInfoOpen ? 'panelInfoButtonOpen' : ''}`}
             aria-expanded={deviceInfoOpen} aria-controls="sendix-device-details"
             onClick={() => setDeviceInfoOpen(open => !open)}>
@@ -560,6 +581,11 @@ export default function App() {
             {t('deviceInformation')}
           </button>}
         </div>
+        {isSender && <div className="m20WizardSteps" aria-label="Send steps">
+          <span className={sendStep === 'prepare' ? 'm20StepActive' : ''}>{t('wizardPrepare')}</span>
+          <span className="m20WizardArrow" aria-hidden="true">→</span>
+          <span className={sendStep === 'verify' ? 'm20StepActive' : ''}>{t('wizardVerify')}</span>
+        </div>}
 
         {transfer?.status === 'WAITING_FOR_CONFIRMATION' && !transfer.verificationRequired && <aside className="pairingReviewNotice" role="note">
           <span className="reviewNoticeIcon" aria-hidden="true">ⓘ</span>
@@ -626,7 +652,7 @@ export default function App() {
           </p>
         </form>}
 
-        {isSender && (!transfer || transfer.status === 'CANCELLED') &&
+        {isSender && sendStep === 'verify' && (!transfer || transfer.status === 'CANCELLED') &&
           <section className="surface patternPanel">
             <p className="eyebrow patternCreateTitle">{t('createPattern')}</p>
             <p className="patternHelp">{t('patternHelp')}</p>
@@ -643,7 +669,19 @@ export default function App() {
             </p>
           </section>}
 
-        {!transfer && isSender && <>{editor()}{ownDevice()}</>}
+        {!transfer && isSender && sendStep === 'prepare' && <>
+        <p className="m20PrepareHint">{t('prepareDescription')}</p>
+        {editor()}
+        <div className="m20ContinueRow"><button className="primary m20ContinueButton"
+          type="button" disabled={busy || !ready || !canSend || invalidText}
+          onClick={continueToVerification}>{t('continueVerification')} <span aria-hidden="true">→</span></button></div>
+      </>}
+      {!transfer && isSender && sendStep === 'verify' && <div className="m20EditRow">
+        <button type="button" className="outlineButton" disabled={busy}
+          onClick={() => {setSendStep('prepare'); setSenderPattern([]); window.scrollTo({top:0,behavior:'smooth'});}}>{t('editPackage')}</button>
+        <span className="muted">{t('draftSummary')}: {files.length} {t('files')} · {nonemptyTexts.length} {t('texts')} · {nonemptyCodes.length} {t('codes')}</span>
+      </div>}
+      {!transfer && isSender && ownDevice()}
         {!transfer && !isSender && ownDevice()}
 
         {mode === 'receive' && transfer?.status === 'AVAILABLE' && <section className="surface inbox">
@@ -663,13 +701,17 @@ export default function App() {
             <p className="selectableText">{item.text}</p>
           </article>)}
           {receivedCodes.map((item, index) => <article className="sendixReceivedCode" key={item.id}>
-            <div className="sendixReceivedCodeHeader"><strong>{snippetName(item,index)}</strong>
+            <div className="sendixReceivedCodeHeader">
+              <div className="m20CodeFileIdentity"><span className="m20CodeFileName">{snippetName(item,index)}</span><span className="m20CodeLanguage">{item.language}</span></div>
               <button className="copyIconButton" title={t('copyCodeSnippet')}
                 aria-label={t('copyCodeSnippet')} onClick={() => void copy(item.code, `code-${item.id}`)}>
-                {feedback?.id === `code-${item.id}` ? '✓' : '⧉'}
+                {feedback?.id === `code-${item.id}` ? '✓' :
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" strokeLinecap="round"/>
+                  </svg>}
               </button>
             </div>
-            <CodePreview source={item.code} language={item.language}/>
+            <CodePreview source={item.code} language={item.language} uiLanguage={language}/>
           </article>)}
           {receivedFiles.map(attachment => <div key={attachment.id} className="fileRow">
             <span className="fileName">{attachment.filename} <small className="muted">· {formatSize(attachment.sizeBytes)}</small></span>
@@ -738,20 +780,19 @@ export default function App() {
 
         {isSender && transfer?.status === 'TRANSFERRING' && <>
           <div className="sendAction">
-            <button className="primary finishButton" disabled={busy || !canSend} onClick={finish}>
+            <button className={`primary finishButton ${sendAnimation ? 'm20Sending' : ''}`} disabled={busy || !canSend} onClick={finish}>
               {busy ? (progress || t('finalizing')) : t('finish')}
-              {!busy && <span aria-hidden="true">↗</span>}
+              {(!busy || sendAnimation) && <span className="m20UploadArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V3m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>}
+              {sendAnimation && <span className="m20SendBubbles" aria-hidden="true"><i/><i/><i/></span>}
             </button>
           </div>
-          {editor()}
-        </>}
-        {isSender && transfer?.status === 'WAITING_FOR_CONFIRMATION' && editor()}
-        {isSender && (transfer?.status === 'WAITING_FOR_RECEIVER' || transfer?.status === 'EXPIRED') && editor()}
+        <p className="m20LockedDraft muted">{t('draftSummary')}: {files.length} {t('files')} · {nonemptyTexts.length} {t('texts')} · {nonemptyCodes.length} {t('codes')}</p>
+      </>}
 
       </section>}
       {error && !(mode === 'receive' && !transfer) && <div role="alert" className="error">{error} <button className="dismiss" onClick={() => setError('')} aria-label="Dismiss">×</button></div>}
     </main>
     {feedback && <div key={feedback.id} className="toast" role="status">✓ {feedback.message}</div>}
-    <footer>{t('devOnly')}</footer>
+    <footer className="m20Footer"><em>By Feove</em></footer>
   </div>;
 }
