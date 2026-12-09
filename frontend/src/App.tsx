@@ -686,6 +686,13 @@ export default function App() {
 
         {mode === 'receive' && transfer?.status === 'AVAILABLE' && <section className="surface inbox">
           <h3>{t('received')}</h3>
+          {deviceInfoOpen && loadedId === transfer.id && <>
+            <div id="sendix-device-details" className="deviceGrid">
+              <DeviceCard title={t('sender')} info={devices.sender} language={language}/>
+              <DeviceCard title={t('youReceiver')} info={devices.receiver} language={language}/>
+            </div>
+            <p className="muted caption">{t('peerHint')}</p>
+          </>}
           {receivedTexts.map((item, index) => <article key={item.id} className="receivedText">
             <div className="receivedTextHeader">
               <span className="receivedTextLabel">{t('text')} {index + 1}</span>
@@ -731,7 +738,7 @@ export default function App() {
           </div>}
         </section>}
 
-        {transfer && <section className="surface statusBox">
+        {transfer && !(mode === 'receive' && transfer.status === 'AVAILABLE' && loadedId === transfer.id) && <section className="surface statusBox">
           <p className="eyebrow">{t('status')}</p>
           <div className="statusTitle"><span className={`stateDot state-${transfer.status}`}/><h2>{t(`status_${transfer.status}`)}</h2></div>
           <div className="confirmationRow"><span>{t('sender')}:</span><strong>{transfer.senderConfirmed ? t('confirmed') : <>{t('waiting')} <WaitingDots/></>}</strong>
