@@ -89,6 +89,18 @@ export function uploadFile(id: string, file: File) {
 export const completePackage = (id: string) => api(`/transfers/${id}/complete`, { method: 'POST' });
 export const getTexts = (id: string) => api<{ transferId: string; items: TextItem[] }>(`/transfers/${id}/texts`);
 export const getFiles = (id: string) => api<Attachment[]>(`/transfers/${id}/files`);
+export function isPreviewImage(file: Attachment): boolean {
+  return ['image/jpeg', 'image/png', 'image/webp'].includes(file.mediaType);
+}
+
+export async function fetchPreview(id: string, file: Attachment, signal: AbortSignal): Promise<Blob> {
+  if (!isPreviewImage(file)) throw new Error('Unsupported preview type');
+  const response = await checked(`/transfers/${id}/files/${file.id}`, { signal });
+  // Spring serves downloads as octet-stream. Use the validated attachment type.
+  const data = await response.blob();
+  return data.slice(0, data.size, file.mediaType);
+}
+
 export async function downloadFile(id: string, attachment: Attachment) {
   const response = await checked(`/transfers/${id}/files/${attachment.id}`);
   const blob = await response.blob();

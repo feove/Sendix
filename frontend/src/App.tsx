@@ -11,6 +11,8 @@ import PatternGrid from './PatternGrid';
 import CodeSnippetEditor, { CodePreview, snippetName } from './CodeSnippet';
 import { preflightImages } from './imagePreflight';
 import { encodePattern, isValidPattern } from './pattern';
+import ReceivedImage from './ReceivedImage';
+import { isPreviewImage } from './api';
 import './App.css';
 
 type Mode = 'home' | 'send' | 'receive';
@@ -721,7 +723,10 @@ export default function App() {
             <CodePreview source={item.code} language={item.language} uiLanguage={language}/>
           </article>)}
           {receivedFiles.map(attachment => <div key={attachment.id} className="fileRow">
-            <span className="fileName">{attachment.filename} <small className="muted">· {formatSize(attachment.sizeBytes)}</small></span>
+            {isPreviewImage(attachment) ?
+              <ReceivedImage key={transfer.id + attachment.id} transferId={transfer.id} file={attachment}
+                language={language} size={formatSize(attachment.sizeBytes)}/> :
+              <span className="fileName">{attachment.filename} <small className="muted">· {formatSize(attachment.sizeBytes)}</small></span>}
             <button className={`outlineButton ${feedback?.id === `file-${attachment.id}` ? 'pulseSuccess' : ''}`}
               disabled={downloadingAll || downloadingId === attachment.id} onClick={() => void download(attachment)}>
               {downloadingId === attachment.id ? t('downloading') : feedback?.id === `file-${attachment.id}` ? `✓ ${t('downloadStarted')}` : t('download')}
