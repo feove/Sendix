@@ -145,6 +145,44 @@ public class TransferService {
         return sum;
     }
 
+    public record QrOffer(TransferResponse transfer, String ticket) {}
+
+    // QR tickets use an independent input namespace from canonical dot sequences.
+    // Only the creation response carries the random value, never status polling.
+    private String qrDigest(String ticket) {
+        return PairingPattern.fingerprint("sendix-qr-v1:" + ticket, patternKey);
+    }
+
+    @Transactional
+    public QrOffer createQr(String sessionToken) {
+        UUID sender = requireSession(sessionToken);
+        byte[] nonce = new byte[32];
+        random.nextBytes(nonce);
+        String ticket = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(nonce);
+        Transfer transfer = repository.saveAndFlush(
+                new Transfer(sender, qrDigest(ticket), Instant.now().plus(CODE_DURATION)));
+        return new QrOffer(toResponse(transfer, true), ticket);
+    }
+
+    @Transactional
+    public TransferResponse claimQr(String sessionToken, String ticket) {
+        UUID receiver = requireSession(sessionToken);
+        if (ticket == null || !ticket.matches("[A-Za-z0-9_-]{43}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid QR ticket");
+        // Repository query holds a pessimistic write lock until commit.
+        Transfer transfer = repository.findByPairingCodeAndStatusAndCodeExpiresAtAfter(
+                qrDigest(ticket), TransferStatus.WAITING_FOR_RECEIVER, Instant.now())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "QR unavailable"));
+        if (transfer.getStatus() != TransferStatus.WAITING_FOR_RECEIVER || transfer.isCodeExpired())
+            throw new ResponseStatusException(HttpStatus.GONE, "QR expired");
+        if (receiver.equals(transfer.getSenderSessionId()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot pair with your own session");
+        requireNotExpired(transfer);
+        transfer.pairWith(receiver);
+        transfer.markVerificationCodeVerified();
+        return toResponse(transfer, false);
+    }
+
     @Transactional
     public TransferResponse createTransfer(String sessionToken, String pattern) {
         UUID sessionId = requireSession(sessionToken);

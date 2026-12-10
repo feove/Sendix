@@ -35,6 +35,22 @@ public class TransferController {
                 .body(transferService.createTransfer(token, request.pattern()));
     }
 
+    public record QrRequest(String ticket) {}
+
+    @PostMapping("/qr")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TransferService.QrOffer createQr(
+            @CookieValue(name = "sendix_session", required = false) String token) {
+        return transferService.createQr(token);
+    }
+
+    @PostMapping("/qr/claim")
+    public TransferService.TransferResponse claimQr(
+            @CookieValue(name = "sendix_session", required = false) String token,
+            @RequestBody QrRequest request) {
+        return transferService.claimQr(token, request.ticket());
+    }
+
     @PostMapping("/pair")
     public TransferService.PairResponse pair(
             @CookieValue(name = "sendix_session", required = false) String token,

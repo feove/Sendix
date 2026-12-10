@@ -15,7 +15,7 @@ def source_tests():
     app, api, ui, css = [(src / name).read_text(encoding='utf-8') for name in
                          ('App.tsx','api.ts','ReceivedImage.tsx','ReceivedImage.css')]
     inbox = app.split('className="surface inbox">')[-1].split('</section>')[0]
-    check(app.count('<ReceivedImage ') == 1 and '<ReceivedImage ' in inbox, 'receiver-only preview')
+    check(app.count('<LocalFile ') == 2 and '<ReceivedImage ' in inbox, 'shared sender and receiver previews')
     check('download(attachment)' in inbox and 'downloadAll()' in inbox, 'individual and ZIP actions')
     check("['image/jpeg', 'image/png', 'image/webp'].includes(file.mediaType)" in api, 'supported images')
     check('await checked(`/transfers/${id}/files/${file.id}`, { signal })' in api, 'same-session file request')
@@ -97,6 +97,7 @@ def browser_tests(url):
             page.route('**/api/**',mock)
             page.goto(url)
             page.locator('button.choice').last.click()
+            page.get_by_role('button', name='Use pattern', exact=True).click()
             for dot in ['A1','A2','A3','B2','C1','C2']:
                 page.locator('[aria-label="Dot '+dot+'"]').press('Enter')
             page.locator('.patternPanel button[type=submit]').click()
@@ -123,7 +124,10 @@ def browser_tests(url):
                 check(hits==[0,1], 'touch toggle and outside dismissal')
             else:
                 for i in range(3):
-                    triggers.nth(i).locator('svg' if i==0 else 'span').hover()
+                    target = triggers.nth(i).locator('svg' if i==0 else 'span')
+                    target.scroll_into_view_if_needed()
+                    bounds = target.bounding_box()
+                    page.mouse.move(bounds['x']+bounds['width']/2, bounds['y']+bounds['height']/2)
                     visible(samples[i][0])
                     page.mouse.move(2,2)
                     pop.wait_for(state='hidden')

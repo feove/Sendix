@@ -47,6 +47,11 @@ export function ensureSession(): Promise<void> {
   }
   return sessionInitialization;
 }
+export const createQr = () => api<{ transfer: Transfer; ticket: string }>('/transfers/qr', { method: 'POST' });
+export const claimQr = (ticket: string) => api<Transfer>('/transfers/qr/claim', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ ticket }), signal: AbortSignal.timeout(10000),
+});
 export const createTransfer = (pattern: string) => api<Transfer>('/transfers', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pattern }),
 });

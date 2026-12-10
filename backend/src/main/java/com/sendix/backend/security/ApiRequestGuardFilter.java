@@ -93,10 +93,10 @@ public class ApiRequestGuardFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/api/transfers/[^/]+/verify-code")) {
             return new Rule("hex-verify", 60, 12, 4);
         }
-        if ("POST".equals(method) && "/api/transfers/pair".equals(path)) {
+        if ("POST".equals(method) && ("/api/transfers/pair".equals(path) || "/api/transfers/qr/claim".equals(path))) {
             return new Rule("pair", 60, 20, 4);
         }
-        if ("POST".equals(method) && "/api/transfers".equals(path)) {
+        if ("POST".equals(method) && ("/api/transfers".equals(path) || "/api/transfers/qr".equals(path))) {
             return new Rule("create", 180, 60, 20);
         }
         if ("POST".equals(method) && path.matches("/api/transfers/[^/]+/(files|texts|codes)")) {
