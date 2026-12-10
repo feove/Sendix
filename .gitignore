@@ -6,7 +6,7 @@
 
 # Local database and file storage
 postgres_data/
-storage/
+/storage/
 *.sql.gz
 *.dump
 
@@ -26,3 +26,7 @@ build/
 .neon
 .neon/
 node_modules/
+
+# Local Python caches
+__pycache__/
+*.py[cod]

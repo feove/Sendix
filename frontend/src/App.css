@@ -475,7 +475,6 @@ textarea, .textInput { font-size: 14px; }
   .confirmationRow { gap: 9px 8px; }
 }
 
-
 /* Milestone 12 follow-up: targeted refinements (no layout redesign). */
 /* White badge with a thin dark outline around the existing S logo. */
 .brandBadge, .heroBadge {
@@ -530,7 +529,6 @@ textarea, .textInput { font-size: 14px; }
   .topErrorWrap { width: calc(100% - 30px); margin-top: 12px; }
 }
 
-/* Small receive-side refinement: clear, contextual controls. */
 .receiverActions {
   display: flex;
   align-items: center;
@@ -541,7 +539,6 @@ textarea, .textInput { font-size: 14px; }
 }
 .receiverActions .primary, .receiverActions .outlineButton { min-height: 46px; }
 
-/* A clearly delineated remove control, with a gentle transparent red fill. */
 .removeMinus {
   width: 36px;
   height: 36px;
@@ -567,7 +564,6 @@ textarea, .textInput { font-size: 14px; }
   .receiverActions > button { flex: 1 1 auto; }
 }
 
-/* Keep all three controls and the device indicator visible on narrow phones. */
 @media (max-width: 420px) {
   .topbar { padding-left: 10px; padding-right: 10px; gap: 5px; }
   .brand { font-size: 20px; gap: 5px; }
@@ -578,7 +574,6 @@ textarea, .textInput { font-size: 14px; }
   .connection span { max-width: 77px; font-size: 9px; }
 }
 
-/* M16: compact, readable 12-character transfer codes on phone and desktop. */
 .pairingDigits { font-size: clamp(23px, 5vw, 39px); letter-spacing: .09em; user-select: all; }
 .pairingInput { font-size: clamp(16px, 3.5vw, 23px); letter-spacing: .09em; }
 @media (max-width: 650px) {
@@ -586,8 +581,6 @@ textarea, .textInput { font-size: 14px; }
   .pairingInput { font-size: clamp(14px, 4.4vw, 19px); letter-spacing: .045em; }
 }
 
-/* SENDIX_FONT_REFRESH_START */
-/* DM Sans — open, readable tracking inspired by modern creative tools. */
 :root {
   font-family: 'DM Sans Variable', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-optical-sizing: auto;
@@ -611,10 +604,7 @@ h1 {
 .fieldLabel { font-weight: 650; letter-spacing: 0.025em; }
 /* Keep transfer codes, text inputs, and filename identifiers at their existing tracking. */
 .pairingDigits, .pairingInput { font-family: ui-monospace, 'SFMono-Regular', monospace; }
-/* SENDIX_FONT_REFRESH_END */
 
-
-/* M17 UI refinements — no changes to theme, navigation or main layout. */
 .panelInfoButton {
   display: inline-flex;
   align-items: center;
@@ -666,21 +656,16 @@ h1 {
 }
 .patternOrderHint { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
 
-
-/* M17 pattern UI polish v3 — typography/spacing only. */
 .statusTitle h2 {
   font-size: clamp(15px, 1.45vw, 17px);
   line-height: 1.35;
   letter-spacing: 0.005em;
   font-weight: 750;
 }
-/* Give the confirmation button comfortable breathing room from the status/device rows. */
 .confirmConnectionButton {
   margin-top: 24px;
 }
 
-
-/* M18 UI - review and countdown */
 .receivedTextHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .receivedTextLabel { color:var(--muted); font-size:.8rem; font-weight:750; letter-spacing:.02em; }
 .copyIconButton { appearance:none; border:0; background:transparent; color:var(--muted); cursor:pointer; display:inline-grid;
@@ -689,7 +674,6 @@ h1 {
 .copyIconButton:hover, .copyIconButton:focus-visible { background:var(--surface-alt); color:var(--text); }
 .copyIconButton.copied { color:var(--success); }
 .copyIconButton:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-/* m18-final-polish-20261208 */
 /* Equal side tracks center the grid; the watch sits between it and the right edge. */
 .patternPreviewRow { width:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,230px) minmax(0,1fr); align-items:center; column-gap:8px; }
 .patternPreviewRow .patternGridWrap { grid-column:2; width:100%; margin:0; }
@@ -725,7 +709,6 @@ h1 {
   .patternWatchFace span { font-size:10px; }
 }
 
-/* M19: hex checkpoint, compact review pause, separate attachment card. */
 .sendixHexLayout { display:flex; align-items:center; justify-content:center; gap:clamp(20px,6vw,90px); margin:14px auto; }
 .sendixHexValue,.sendixHexInput { font:800 clamp(34px,7vw,56px)/1 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.24em; color:var(--primary); }
 .sendixHexValue { min-width:3.7ch; text-align:center; }
@@ -736,7 +719,6 @@ h1 {
 .autoConfirmPause:hover { border-color:var(--primary); }
 @media (max-width:440px) { .sendixHexLayout { gap:12px; } .sendixHexPanel .patternWatch { width:75px; height:75px; } .autoConfirmPause {width:100%;} }
 
-/* sendix-m19-ui-polish: center the 2-digit code, with watch centered in right gutter. */
 .sendixHexPanel .sendixHexLayout {
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,max-content) minmax(0,1fr);
@@ -770,7 +752,6 @@ h1 {
   aspect-ratio:1;
   flex:none;
 }
-/* A muted blue-gray ring keeps countdown visible without a harsh primary outline. */
 .patternWatchTrack { stroke:#d4dce6; stroke-width:5; }
 .patternWatchFill { stroke:#8ea3c2; stroke-width:5; }
 .app[data-theme="dark"] .patternWatchTrack { stroke:#4c5b6d; }
@@ -782,7 +763,6 @@ h1 {
   .sendixHexLayout > .patternWatch { width:min(70px,94%); height:auto; }
 }
 
-/* sendix-m20-prepare-verify: preserve existing theme and pattern visuals. */
 .m20LocaleSelect {appearance:auto; min-width:70px; max-width:96px; cursor:pointer; padding:7px 10px; font-size:12px; font-weight:700; line-height:1.3; font-family:inherit;}
 .m20Signature em,.m20Footer em {font-style:italic; font-weight:600; letter-spacing:.07em; text-transform:none;}
 .hero h1 {line-height:1.17;}

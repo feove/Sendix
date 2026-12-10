@@ -35,36 +35,53 @@
 
 ![Sendix sender pattern and 60-second countdown](docs/assets/sendix-pattern.png)
 
-> The screenshots illustrate the M19 components. M20 separates package preparation from the verification screen while keeping the same pattern and countdown design.
-
-## Features
-
-- **No accounts:** open the website on two devices.
-- **Two-step sender flow:** prepare text, code and files first; verify the connection second.
-- **Two-stage pairing:** a 6–9-dot pattern followed by a sender-only two-character hex code, both time-limited.
-- **Device review:** inspect self-reported device information; pause the automatic confirmation countdown if you need longer.
-- **Code sharing:** copy formatted Python, Java, Bash, JavaScript, TypeScript, SQL and other snippets, with line numbers.
-- **File sharing:** PDF, PNG, JPG/JPEG, WebP and UTF-8 TXT; individual downloads or all files in a ZIP.
-- **English, French and Simplified Chinese**, light/dark theme and mobile-friendly layout.
-- **Temporary storage:** expired transfers and attachments are cleaned up automatically.
-
-**Limits:** up to 10 attachments (10 MiB per file), 20 MiB total per package, 10 text entries and 10 code snippets (up to 10,000 characters each).
-
 ## How it works
 
-1. **Prepare:** click **Send** and add text, snippets or attachments. Select **Continue to verification**.
-2. **Pattern:** draw a 6–9-dot pattern. The receiver has 60 seconds to reproduce it.
-3. **Hex check:** a random two-character code appears on the sender. The receiver enters it within the next 60 seconds.
-4. **Review:** check sender/receiver details. After an eight-second review countdown, the devices confirm automatically unless paused.
-5. **Send:** click **Finish & Send**. The receiver can download files or copy text and code when upload completes.
+Open [Sendix](https://sendix-svif.onrender.com/) on both devices. Use a separate browser profile or private window if you are testing on one computer. Two tabs that share a session cannot pair.
 
-The two-character hex code is a convenient recipient cross-check, **not** a strong authentication factor by itself. The server limits pairing attempts. Device details are provided by browsers and may not independently establish someone's identity.
+### 1. Prepare a package
+
+On the sending device, choose **Send**. Add text, code, files or a mix of all three. Hover over an image icon or filename to preview it. On a phone, tap it and tap outside to close.
+
+Each code snippet starts with a title such as `script-1`. After five seconds without edits, Sendix uses local syntax hints to suggest a language and a title such as `java-script-1`. Check the suggestion before sending. You can edit the title or select a language yourself. Unrecognized snippets keep their numbered title.
+
+Choose **Continue to verification**. The draft stays on the sender until the final upload. Use **Edit package** to go back before creating a pairing request.
+
+### 2. Connect the devices
+
+Choose **Receive** on the other device. Both devices must be using the same Sendix deployment.
+
+| Method | Sender | Receiver |
+| --- | --- | --- |
+| QR code | Select **Display QR code**. Keep the code private. | Select **Scan QR code** in Sendix, allow camera access and center the code in the frame. A successful scan opens device review. |
+| Pattern | Connect 6–9 distinct dots with at least two turns and press **OK**. | Select **Use pattern**, reproduce the dots in order, then enter the two hexadecimal characters shown on the sender. |
+
+The QR code is single-use. The displayed code and scanner each have a 60-second timer. If either expires, reopen the scanner or generate a fresh code as needed. Pattern matching also lasts 60 seconds, with a fresh minute for the hexadecimal check.
+
+Live scanning requires camera permission and HTTPS or localhost. On a phone using a laptop’s HTTP network address, take a QR photo or choose an existing image before time runs out. Sendix reads it locally. If the browser reloads, you may need to select the image again. **Use pattern** works without a camera.
+
+### 3. Review and send
+
+Check the other device using **Information**. Both devices automatically confirm after eight seconds unless paused. Use **Pause and review** for more time, then confirm manually. If the device is unexpected, leave the transfer and start again. Browser-reported details and the short code cannot establish identity.
+
+Once both sides confirm, select **Finish & Send**. Keep both pages open through the upload. On the receiver, copy text or code, preview images, download individual files or download multiple attachments as a ZIP. Save what you need before leaving the page. Completed packages expire after 24 hours by default.
+
+## Supported content
+
+| Content | Limits |
+| --- | --- |
+| Files | Up to 10 PDF, PNG, JPEG, WebP or UTF-8 TXT files, 10 MiB each |
+| Text | Up to 10 entries of 10,000 characters each |
+| Code | Up to 10 snippets of 10,000 characters each |
+| Whole package | 20 MiB including UTF-8 text and code |
+
+Syntax highlighting supports Python, Java, Bash, JavaScript, TypeScript, JSON, HTML, CSS and SQL. Code is displayed as text. The interface supports English, French and Simplified Chinese, with light and dark themes.
 
 ## Architecture & hosting
 
 | Component | Technology | Purpose |
 | --- | --- | --- |
-| Frontend | React, TypeScript, Vite | Interface, patterns, multilingual UI, code preview |
+| Frontend | React, TypeScript, Vite | QR scanning, patterns, multilingual UI and previews |
 | Backend | Java, Spring Boot | Session, pairing, transfer and upload APIs |
 | Database | PostgreSQL, Flyway, Neon | Transfer metadata and migrations |
 | Object storage | Cloudflare R2 | Temporary file attachments |
@@ -96,8 +113,9 @@ docker compose up -d
 
 ```bash
 source scripts/env.sh
+export SESSION_COOKIE_SECURE=false  # Local HTTP only
 cd backend
- ./mvnw spring-boot:run
+./mvnw spring-boot:run
 ```
 
 **Terminal 3 — frontend**
@@ -115,13 +133,17 @@ Open `http://localhost:5173` in a browser. To access it from a phone on the same
 ```bash
 cd backend && ./mvnw test && cd ..
 cd frontend && npm run build && cd ..
+node scripts/tests/test_m23.cjs
+python3 scripts/tests/test_m22.py --api --expiry
 bash scripts/tests/test_pattern_pairing.sh
 bash scripts/tests/test_package_files_e2e.sh
 bash scripts/tests/test_upload_rejections.sh
 docker build -t sendix:local .
 ```
 
-Integration tests expect a running backend and PostgreSQL. Load your local environment with `source scripts/env.sh` first.
+The QR expiry check takes just over a minute. The command-line checks use Python 3, curl and jq. Integration tests expect a running backend and PostgreSQL. Load your local environment with `source scripts/env.sh` first.
+
+For a quick Java check without PostgreSQL, run `(cd backend && ./mvnw -Dtest=PairingPatternTests,TransferServiceJpegTests,ApiRequestGuardFilterTests,RequestThrottleTests test)`. The full suite also tests Spring startup and database sessions.
 
 ## Contributing
 

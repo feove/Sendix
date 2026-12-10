@@ -13,7 +13,7 @@ css=(root/'frontend/src/App.css').read_text()
 md=(root/'README.md').read_text()
 
 checks = [
-    ('M20 installed', 'sendix-m20-prepare-verify' in a),
+    ('M20 installed', 'm20WizardSteps' in a),
     ('sender wizard begins in Prepare', "useState<'prepare' | 'verify'>('prepare')" in a),
     ('package editor belongs to Prepare only', "!transfer && isSender && sendStep === 'prepare'" in a),
     ('pattern creation belongs to Verify only', "sendStep === 'verify' && (!transfer" in a),

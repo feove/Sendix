@@ -1,6 +1,5 @@
 export type Language = 'en' | 'fr' | 'zh-CN';
 
-// m18-final-polish-20261208
 export const translations: Record<Language, Record<string, string>> = {
   en: {
     title: 'Sendix — Share files between your devices',

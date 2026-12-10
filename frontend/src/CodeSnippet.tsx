@@ -24,7 +24,6 @@ function coloredLine(line: string, language: string) {
   return <>{parts.map((part, i) => <span key={i} className={part.category ? `codeToken-${part.category}` : undefined}>{part.value}</span>)}</>;
 }
 
-// sendix-m19-ui-polish: Both sender and receiver may collapse the code preview.
 export function CodePreview({source, language, uiLanguage = 'en'}: {source: string; language: string; uiLanguage?: Language}) {
   const [expanded, setExpanded] = useState(true);
   const previewId = useId();

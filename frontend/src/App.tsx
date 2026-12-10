@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  ApiError, completePackage, confirmTransfer, createTransfer, detectDevice, downloadAllFiles, downloadFile,
+  ApiError, claimQr, createQr, isPreviewImage, completePackage, confirmTransfer, createTransfer, detectDevice, downloadAllFiles, downloadFile,
   ensureSession, getDevices, getFiles, getTexts, getCodes, getTransfer, pairTransfer, verifyShortCode,
   publishDevice, uploadFile, uploadTexts, uploadCodes, validateSelectedFiles,
-  type Attachment, type DeviceInfo, type DevicePair, type TextItem, type Transfer, type CodeItem,
+  type Attachment, type DevicePair, type TextItem, type Transfer, type CodeItem,
 } from './api';
 import { copyText } from './clipboard';
 import { translate, type Language } from './i18n';
-import { createQr, claimQr } from './api';
 import { qrText } from './qrText';
 import { QrIcon, Scanner, Ticket } from './QrPairing';
 import PatternGrid from './PatternGrid';
@@ -15,7 +14,7 @@ import CodeSnippetEditor, { CodePreview } from './CodeSnippet';
 import { preflightImages } from './imagePreflight';
 import { encodePattern, isValidPattern } from './pattern';
 import ReceivedImage from './ReceivedImage';
-import { isPreviewImage } from './api';
+import { DeviceCard, PatternWatch, WaitingDots } from './TransferDetails';
 import { snippetName, newDraft, resolveTitle, toSubmission, type Draft } from './snippetTitles';
 import { previousScan, rememberScan } from './scanResume';
 import './App.css';
@@ -46,44 +45,6 @@ function readPreference<T extends string>(key: string, valid: readonly T[], fall
   } catch { return fallback; }
 }
 
-function WaitingDots() {
-  return <span className="waitingDots" aria-hidden="true">
-    <i/><i/><i/>
-  </span>;
-}
-
-/** Visual 60-second countdown; the transfer expiry remains enforced by Spring Boot. */
-function PatternWatch({ seconds, label }: { seconds: number; label: string }) {
-  const circumference = 2 * Math.PI * 36;
-  const bounded = Math.min(60, Math.max(0, seconds));
-  return <div className="patternWatch" role="timer" aria-label={label}>
-    <svg className="patternWatchSvg" viewBox="0 0 100 100" aria-hidden="true">
-      <circle className="patternWatchTrack" cx="50" cy="50" r="36"/>
-      <circle className="patternWatchFill" cx="50" cy="50" r="36"
-        strokeDasharray={circumference} strokeDashoffset={circumference * (1 - bounded / 60)}
-        transform="rotate(-90 50 50)"/>
-    </svg>
-    <div className="patternWatchFace"><strong>{bounded}</strong><span>s</span></div>
-  </div>;
-}
-
-function DeviceCard({ title, info, language }: { title: string; info: DeviceInfo | null; language: Language }) {
-  const t = (key: string, ...args: (number | string)[]) => translate(language, key, ...args);
-  return <div className="deviceCard">
-    <strong>{title}</strong>
-    {info ? <>
-      <span>{info.deviceType} · {info.operatingSystem}</span>
-      <span>{info.browser} · {info.timezone}</span>
-      <span>{info.locationLabel ? t('sharedLocation', info.locationLabel) : t('notShared')}</span>
-    </> : <span className="muted">{t('unknownDevice')}</span>}
-  </div>;
-}
-
-/* m17-pattern-ui-polish-v3 */
-/* m18-pairing-review-20261208 */
-/* m18-final-polish-20261208 */
-/* sendix-m19-pattern-hex-code-snippets */
-/* sendix-m20-prepare-verify */
 const AUTO_CONFIRM_SECONDS = 8;
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr', 'zh-CN'], 'en'));

@@ -8,10 +8,10 @@ checks={
 'backend/src/main/java/com/sendix/backend/entity/Transfer.java':['verificationCodeVerified','markVerificationCodeVerified','plusSeconds(60)'],
 'backend/src/main/java/com/sendix/backend/security/ApiRequestGuardFilter.java':['hex-verify'],
 'backend/src/main/resources/db/migration/V14__hex_verification_and_code_snippets.sql':['verification_code_verified',"'CODE'"],
-'frontend/src/App.tsx':['sendix-m19-pattern-hex-code-snippets','verifyShortCode','CodeSnippetEditor','preflightImages','sendixHexPanel','uploadCodes'],
+'frontend/src/App.tsx':['verifyShortCode(id, hexInput','verifyShortCode','CodeSnippetEditor','preflightImages','sendixHexPanel','uploadCodes'],
 'frontend/src/CodeSnippet.tsx':['CodePreview','sendixCodeLineNumber'],
 'frontend/src/App.css':['sendixHexLayout','autoConfirmPause'],
-'README.md':['docs/assets/sendix-badge.png','docs/assets/sendix-home.png'],
+'README.md':['.github/sendix_logo_readme.png','docs/assets/sendix-home.png'],
 }
 failed=[]
 for name,fragments in checks.items():

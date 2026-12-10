@@ -9,7 +9,7 @@ css=Path('frontend/src/App.css').read_text(encoding='utf-8')
 gridcss=Path('frontend/src/PatternGrid.css').read_text(encoding='utf-8')
 i18n=Path('frontend/src/i18n.ts').read_text(encoding='utf-8')
 checks={
-  'M18 installed, Information toggle preserved': 'm18-pairing-review-20261208' in app and 'aria-expanded={deviceInfoOpen}' in app,
+  'M18 installed, Information toggle preserved': 'pairingReviewNotice' in app and 'aria-expanded={deviceInfoOpen}' in app,
   'compact copy icon top right of received text': 'receivedTextHeader' in app and 'copyIconButton' in app and 'aria-label={feedback?.id' in app and 'receivedTextHeader' in css,
   'successful receiver path turns green for one second': 'setCorrectPatternFlash(true)' in app and 'window.setTimeout(resolve, 1000)' in app and 'success={correctPatternFlash}' in app and 'correctPatternFlash && <p' in app and 'patternGridSuccess' in gridcss,
   'red incorrect pattern still flashes 2 seconds': 'setWrongPatternFlash(true)' in app and '}, 2000);' in app and 'invalid={wrongPatternFlash}' in app,

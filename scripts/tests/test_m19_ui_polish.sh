@@ -7,7 +7,7 @@ component=Path('frontend/src/CodeSnippet.tsx').read_text()
 style=Path('frontend/src/CodeSnippet.css').read_text()
 app=Path('frontend/src/App.css').read_text()
 checks={
- 'Code previews can hide and show': 'setExpanded(current => !current)' in component and 'Show preview' in component and 'Hide preview' in component,
+ 'Code previews can hide and show': 'setExpanded(current => !current)' in component and "expanded ? 'hidePreview' : 'showPreview'" in component,
  'Preview toggle works on both sender and receiver': 'export function CodePreview' in component and 'aria-expanded={expanded}' in component,
  'Code source is preserved when hidden': '{expanded && <div className="sendixCodePreview"' in component,
  'Code preview uses lighter background': 'background:#35465e;' in style,

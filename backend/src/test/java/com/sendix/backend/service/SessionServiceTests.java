@@ -1,5 +1,4 @@
-
-package com.sendix.backend;
+package com.sendix.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -11,7 +10,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.sendix.backend.repository.AnonymousSessionRepository;
-import com.sendix.backend.service.SessionService;
 
 @SpringBootTest
 @Transactional
@@ -31,22 +29,16 @@ class SessionServiceTests {
         assertNotNull(created.id());
         assertEquals(64, created.token().length());
 
-        // The original token must not be stored directly
         var stored = repository.findById(created.id())
                 .orElseThrow();
 
         assertNotEquals(created.token(), stored.getTokenHash());
 
-        // A valid token identifies the session
         var found = sessionService.findValidSession(created.token());
 
         assertTrue(found.isPresent());
-        assertEquals(created.id(), found.get().getId());
+        assertEquals(created.id(), found.orElseThrow().getId());
 
-        // An invalid token must not identify a session
-        assertTrue(
-                sessionService.findValidSession("wrong-token").isEmpty());
-
-        System.out.println("SessionService test passed!");
+        assertTrue(sessionService.findValidSession("wrong-token").isEmpty());
     }
 }
