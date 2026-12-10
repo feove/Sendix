@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://sendix-svif.onrender.com/">
-    <img src=".github/sendix_logo_readme.png" alt="Sendix: blue S logo on a white circular badge with a thin dark border" width="140" />
+    <img src=".github/sendix_logo_readme.png" alt="Sendix: blue S logo on a white circular badge with a thin dark border" width="350" />
   </a>
 
   # Sendix
@@ -18,6 +18,8 @@
   ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=white)
   ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)
 </div>
+
+**Live demo:** [sendix-svif.onrender.com](https://sendix-svif.onrender.com/).
 
 ## Screenshots
 
@@ -69,7 +71,6 @@ The two-character hex code is a convenient recipient cross-check, **not** a stro
 | Production hosting | Render | Hosts web app and API |
 | Local development | Docker Compose | PostgreSQL 17 |
 
-**Live demo:** [sendix-svif.onrender.com](https://sendix-svif.onrender.com/).
 
 The free Render instance can take time to wake after inactivity. Transfers require the server to be online; this isn't a peer-to-peer service, and the app does not currently claim end-to-end encryption. Avoid transferring sensitive secrets until you have evaluated the trust and security properties yourself.
 
