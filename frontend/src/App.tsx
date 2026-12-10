@@ -3,16 +3,21 @@ import {
   ApiError, completePackage, confirmTransfer, createTransfer, detectDevice, downloadAllFiles, downloadFile,
   ensureSession, getDevices, getFiles, getTexts, getCodes, getTransfer, pairTransfer, verifyShortCode,
   publishDevice, uploadFile, uploadTexts, uploadCodes, validateSelectedFiles,
-  type Attachment, type DeviceInfo, type DevicePair, type TextItem, type Transfer, type CodeItem, type CodeSnippetDraft,
+  type Attachment, type DeviceInfo, type DevicePair, type TextItem, type Transfer, type CodeItem,
 } from './api';
 import { copyText } from './clipboard';
 import { translate, type Language } from './i18n';
+import { createQr, claimQr } from './api';
+import { qrText } from './qrText';
+import { QrIcon, Scanner, Ticket } from './QrPairing';
 import PatternGrid from './PatternGrid';
-import CodeSnippetEditor, { CodePreview, snippetName } from './CodeSnippet';
+import CodeSnippetEditor, { CodePreview } from './CodeSnippet';
 import { preflightImages } from './imagePreflight';
 import { encodePattern, isValidPattern } from './pattern';
 import ReceivedImage from './ReceivedImage';
 import { isPreviewImage } from './api';
+import { snippetName, newDraft, resolveTitle, toSubmission, type Draft } from './snippetTitles';
+import { previousScan, rememberScan } from './scanResume';
 import './App.css';
 
 type Mode = 'home' | 'send' | 'receive';
@@ -27,6 +32,12 @@ const emptyPair: DevicePair = { sender: null, receiver: null };
 const formatSize = (size: number) => size >= 1024 * 1024
   ? `${(size / (1024 * 1024)).toFixed(2)} MiB`
   : `${Math.max(1, Math.ceil(size / 1024))} KiB`;
+
+function LocalFile({ file, language }: {file: File; language: Language}) {
+  return /\.(png|jpe?g|webp)$/i.test(file.name)
+    ? <ReceivedImage file={file} language={language} size={formatSize(file.size)}/>
+    : <span className="fileName">{file.name} <small className="muted">· {formatSize(file.size)}</small></span>;
+}
 
 function readPreference<T extends string>(key: string, valid: readonly T[], fallback: T): T {
   try {
@@ -78,7 +89,14 @@ export default function App() {
   const [language, setLanguage] = useState<Language>(() => readPreference<Language>('sendix-language', ['en', 'fr', 'zh-CN'], 'en'));
   const [theme, setTheme] = useState<Theme>(() => readPreference<Theme>('sendix-theme', ['light', 'dark'], 'light'));
   const t = (key: string, ...args: (number | string)[]) => translate(language, key, ...args);
-  const [mode, setMode] = useState<Mode>('home');
+  const q = qrText[language];
+  const [resume] = useState(previousScan);
+  const [method, setMethod] = useState<'choose' | 'pattern' | 'scan'>(resume === 'active' ? 'scan' : 'choose');
+  const [ticket, setTicket] = useState('');
+  const [qrMessage, setQrMessage] = useState<'timeout' | 'rejected' | null>(resume === 'expired' ? 'timeout' : null);
+  const [deviceRetry, setDeviceRetry] = useState(false);
+  const qrEpoch = useRef(0);
+  const [mode, setMode] = useState<Mode>(resume ? 'receive' : 'home');
   const [sendStep, setSendStep] = useState<'prepare' | 'verify'>('prepare');
   const [sendAnimation, setSendAnimation] = useState(false);
   const [ready, setReady] = useState(false);
@@ -93,7 +111,21 @@ export default function App() {
   const [autoConfirmRemaining, setAutoConfirmRemaining] = useState(AUTO_CONFIRM_SECONDS);
   const retryTimerRef = useRef<number | null>(null)
   const [texts, setTexts] = useState<string[]>([]);
-  const [codes, setCodes] = useState<CodeSnippetDraft[]>([]);
+  const [codes, setCodes] = useState<Draft[]>([]);
+  const scriptNumber = useRef(0);
+  useEffect(() => {
+    const next = Math.min(...codes.filter(item => item.due).map(item => item.due));
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setCodes(items => items.map(item => resolveTitle(item, now)));
+    }, Math.max(0, next - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [codes]);
+
+  useEffect(() => {
+    if (method !== 'scan') rememberScan(null);
+  }, [method]);
   const [hexInput, setHexInput] = useState('');
   const [hexError, setHexError] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -134,12 +166,13 @@ export default function App() {
     return () => clearTimeout(timeout);
   }, [feedback]);
 
+  const countingDown = transfer?.status === 'WAITING_FOR_RECEIVER'
+    || (transfer?.status === 'WAITING_FOR_CONFIRMATION' && transfer.verificationRequired);
   useEffect(() => {
-    if (!transfer || !['WAITING_FOR_RECEIVER', 'WAITING_FOR_CONFIRMATION'].includes(transfer.status)
-      || (transfer.status === 'WAITING_FOR_CONFIRMATION' && !transfer.verificationRequired)) return;
+    if (!countingDown) return;
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [mode, transfer?.id, transfer?.status, transfer?.verificationRequired]);
+  }, [countingDown, transfer?.id]);
 
   // Poll only while pairing/confirming/uploading. No more endless polling after AVAILABLE.
   useEffect(() => {
@@ -152,7 +185,13 @@ export default function App() {
       fetching = true;
       try {
         const next = await getTransfer(id);
-        if (active) setTransfer(next);
+        if (active) {
+          setTransfer(next);
+          if (ticket && next.status === 'WAITING_FOR_CONFIRMATION') {
+            setTicket('');
+            setDeviceInfoOpen(true);
+          }
+        }
         try {
           const pair = await getDevices(id);
           if (active) setDevices(pair);
@@ -172,7 +211,7 @@ export default function App() {
     };
     const timer = window.setInterval(() => { void refresh(); }, 1500);
     return () => { active = false; window.clearInterval(timer); };
-  }, [transfer?.id, transfer?.status]);
+  }, [transfer?.id, transfer?.status, ticket]);
 
   useEffect(() => {
     if (mode !== 'receive' || !transfer || transfer.status !== 'AVAILABLE' || loadedId === transfer.id) return;
@@ -196,7 +235,7 @@ export default function App() {
         } else { setError(e instanceof Error ? e.message : 'Unable to load package'); }
       });
     return () => { active = false; };
-  }, [mode, transfer?.id, transfer?.status, loadedId]);
+  }, [mode, transfer, loadedId]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -207,6 +246,11 @@ export default function App() {
   }
 
   function clearTransfer() {
+    ++qrEpoch.current;
+    setMethod('choose');
+    setTicket('');
+    setQrMessage(null);
+    setDeviceRetry(false);
     if (retryTimerRef.current !== null) {
       window.clearTimeout(retryTimerRef.current);
       retryTimerRef.current = null;
@@ -242,6 +286,7 @@ export default function App() {
     setSendStep('prepare');
     setTexts([]);
     setCodes([]);
+    scriptNumber.current = 0;
     setFiles([]);
     setFileInputKey(value => value + 1);
     setMode('send');
@@ -258,6 +303,45 @@ export default function App() {
       setError('');
       setSendStep('verify');
       window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+  }
+
+  function chooseMethod(message: 'timeout' | 'rejected' | null = null) {
+    clearTransfer();
+    setQrMessage(message);
+  }
+
+  async function shareQrDevice(id: string, epoch: number) {
+    try {
+      const pair = await publishDevice(id, detectDevice(''));
+      if (epoch === qrEpoch.current) {
+        setDeviceRetry(false);
+        setDevices(pair);
+      }
+    } catch {
+      if (epoch === qrEpoch.current) setDeviceRetry(true);
+    }
+  }
+
+  function startQr(scanned?: string) {
+    if (busy || !ready || (!scanned && (sendStep !== 'verify' || !isSender || !canSend))) return;
+    const epoch = ++qrEpoch.current;
+    setQrMessage(null);
+    setMethod('choose');
+    void run(async () => {
+      try {
+        const offer = scanned ? { transfer: await claimQr(scanned), ticket: '' } : await createQr();
+        if (epoch !== qrEpoch.current) return;
+        setTicket(offer.ticket);
+        setTransfer(offer.transfer);
+        setClock(Date.now());
+        setDeviceInfoOpen(Boolean(scanned));
+        setDevices(emptyPair);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        await shareQrDevice(offer.transfer.id, epoch);
+      } catch {
+        if (epoch === qrEpoch.current) setQrMessage('rejected');
+      }
     });
   }
 
@@ -386,7 +470,6 @@ export default function App() {
     if (!canAutoConfirm || !transfer?.id) return;
     const id = transfer.id;
     const started = Date.now();
-    setAutoConfirmRemaining(AUTO_CONFIRM_SECONDS);
     const ticker = window.setInterval(() => {
       const elapsed = Math.floor((Date.now() - started) / 1000);
       setAutoConfirmRemaining(Math.max(0, AUTO_CONFIRM_SECONDS - elapsed));
@@ -415,7 +498,7 @@ export default function App() {
         }
         if (nonemptyCodes.length) {
           setProgress(t('uploadingCodes'));
-          await uploadCodes(id, nonemptyCodes);
+          await uploadCodes(id, nonemptyCodes.map(toSubmission));
         }
         for (const [index, file] of files.entries()) {
           setProgress(t('uploadingFile', index + 1, files.length, file.name));
@@ -423,7 +506,7 @@ export default function App() {
             await uploadFile(id, file);
           } catch (uploadError) {
             const detail = uploadError instanceof Error ? uploadError.message : 'Upload rejected';
-            throw new Error(`${file.name}: ${detail}`);
+            throw new Error(`${file.name}: ${detail}`, {cause: uploadError});
           }
         }
         setProgress(t('finalizing'));
@@ -434,7 +517,7 @@ export default function App() {
         setProgress('');
         // A failed preflight hasn't uploaded anything yet, so avoid a misleading warning.
         if (e instanceof Error && e.message.startsWith('The file "')) throw e;
-        throw new Error(`${t('uploadFailed')} ${e instanceof Error ? e.message : ''}`);
+        throw new Error(`${t('uploadFailed')} ${e instanceof Error ? e.message : ''}`, {cause: e});
       }
     }).finally(() => setSendAnimation(false));
   }
@@ -482,7 +565,7 @@ export default function App() {
         <textarea value={value} maxLength={10000} placeholder={t('textPlaceholder')}
           onChange={e => setTexts(previous => previous.map((text, i) => i === index ? e.target.value : text))} />
       </div>)}
-      {codes.map((draft,index) => <CodeSnippetEditor key={index} index={index} draft={draft} uiLanguage={language} disabled={busy}
+      {codes.map((draft,index) => <CodeSnippetEditor key={draft.number} index={index} draft={draft} uiLanguage={language} disabled={busy}
         onChange={next => setCodes(previous => previous.map((code,i)=>i===index?next:code))}
         onRemove={() => setCodes(previous => previous.filter((_,i)=>i!==index))}/>)}
       <div className="sendixEditorButtons">
@@ -491,8 +574,13 @@ export default function App() {
           <svg className="sendixInlineIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{t('addText')}
         </button>
         <button className="outlineButton" disabled={busy || codes.length >= MAX_CODES}
-          onClick={() => setCodes(previous => [...previous, {title:'',language:'python',code:''}])}>
-          <svg className="sendixInlineIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m8 8-4 4 4 4m8-8 4 4-4 4m-4-11-4 14"/></svg>{t('addCode')}
+          onClick={() => {
+            const draft = newDraft(++scriptNumber.current);
+            setCodes(previous => [...previous, draft]);
+          }}>
+          <svg className="sendixInlineIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="2" y="3" width="20" height="18" rx="4"/><path d="M2 8h20M6 5.5h.01M9 5.5h.01M9 12l-3 2.5L9 17m6-5 3 2.5-3 2.5M13 11.5l-2 6"/>
+          </svg>{t('addCode')}
         </button>
       </div>
     </section>
@@ -503,7 +591,7 @@ export default function App() {
         multiple onChange={addFiles} disabled={busy}/>
       <small className="muted">{t('addPhotosHelp')}</small>
       {files.map((file, index) => <div className="fileRow" key={`${file.name}-${index}`}>
-        <span className="fileName">{file.name} <small className="muted">· {formatSize(file.size)}</small></span>
+        <LocalFile file={file} language={language}/>
         <button className="removeMinus" disabled={busy} aria-label={`${t('remove')} ${file.name}`} title={t('remove')}
           onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}><span className="removeMinusGlyph" aria-hidden="true"/></button>
       </div>)}
@@ -521,7 +609,7 @@ export default function App() {
   return <div className="app" data-theme={theme}>
     <header className="topbar">
       <button className="brand" onClick={goHome} aria-label="Sendix home"><span className="brandBadge"><img src="/sendix-symbol.png" alt=""/></span>sendix<span>.</span></button>
-      <nav className="headerTools" aria-label="Preferences">
+      <nav className="headerTools" aria-label="Sendix">
         <span className="connection"><i className={ready ? 'online' : ''}/><span>{mode === 'receive' ? t('receiverDevice') : mode === 'send' ? t('senderDevice') : ready ? t('connected') : t('connecting')}</span></span>
         <button className="toolButton" onClick={() => setTheme(previous => previous === 'light' ? 'dark' : 'light')}
           title={theme === 'light' ? t('dark') : t('light')} aria-label={theme === 'light' ? t('dark') : t('light')}>
@@ -533,6 +621,13 @@ export default function App() {
           <option value="en">EN</option><option value="fr">FR</option>
           <option value="zh-CN">中文</option>
         </select>
+        <a className="toolButton tipLink" href="https://paypal.me/feove31" target="_blank"
+          rel="noopener noreferrer" title={t('tipHint')} aria-label={t('tipHint')}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 21 3.6 12.6C-2 6.6 6.6-.8 12 5.5 17.4-.8 26 6.6 20.4 12.6Z"/>
+          </svg>
+          <span>{t('tip')}</span>
+        </a>
         <a className="toolButton githubLink" href="https://github.com/feove/Sendix"
           target="_blank" rel="noopener noreferrer" title="Sendix on GitHub" aria-label="Sendix repository on GitHub (opens in a new tab)">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
@@ -570,7 +665,7 @@ export default function App() {
         </div>
         <p className="homeIntro">{t('homeIntro')}</p>
       </section> : <section className="panel">
-        <button className="back" onClick={goHome}><span className="backArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg></span>{t('back')}</button>
+        <button className="back" onClick={() => !isSender && !transfer && method !== 'choose' ? chooseMethod() : goHome()}><span className="backArrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 6-6 6 6 6"/></svg></span>{t('back')}</button>
         <div className="panelHeading">
           <h1 className="panelTitle">{t(isSender ? (sendStep === 'prepare' ? 'prepareTitle' : 'verifyTitle') : 'receiveTitle')}</h1>
           {transfer && <button type="button" className={`panelInfoButton ${deviceInfoOpen ? 'panelInfoButtonOpen' : ''}`}
@@ -594,7 +689,40 @@ export default function App() {
           <div><strong>{t('pairingImportant')}</strong><span>{t('reviewDevicesWarning')}</span></div>
         </aside>}
 
-        {isSender && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') &&
+        {!isSender && !transfer && method === 'scan' && !ready && <p role="status">{error || q.connecting}</p>}
+        {qrMessage && <p role="status" className="muted">{q[qrMessage]}</p>}
+        {deviceRetry && transfer && <div className="surface qrMethods" role="alert">
+          {q.device}
+          <button className="outlineButton" disabled={busy}
+            onClick={() => void run(() => shareQrDevice(transfer.id, qrEpoch.current))}>{q.again}</button>
+        </div>}
+        {!isSender && !transfer && method === 'choose' && <div className="surface qrMethods">
+          {busy ? <p role="status">{q.connecting}</p> : <>
+            <button className="outlineButton" disabled={!ready} onClick={() => { setQrMessage(null); setMethod('pattern'); }}>{q.pattern}</button>
+            <button className="primary qrButton" disabled={!ready} onClick={() => { setQrMessage(null); rememberScan(Date.now() + 60000); setMethod('scan'); }}><QrIcon/>{q.scan}</button>
+          </>}
+        </div>}
+        {!isSender && !transfer && method === 'scan' && ready && <Scanner language={language}
+          onTicket={startQr} onTimeout={() => chooseMethod('timeout')} onCancel={() => chooseMethod()}
+          watch={s => <PatternWatch seconds={s} label={t('secondsLeft', s)}/>}/>}
+        {isSender && !transfer && sendStep === 'verify' && <div className="qrOption">
+          <button type="button" className="primary qrButton" disabled={busy || !ready || !canSend} onClick={() => startQr()}>
+            <QrIcon/>{q.show}
+          </button>
+        </div>}
+        {isSender && ticket && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') &&
+          <section className="surface qrPanel">
+            {!codeExpired ? <>
+              <Ticket ticket={ticket} language={language}/>
+              <PatternWatch seconds={remaining} label={t('secondsLeft', remaining)}/>
+            </> : <>
+              <p role="status">{q.expired}</p>
+              <button className="primary qrButton" disabled={busy} onClick={() => { clearTransfer(); startQr(); }}><QrIcon/>{q.retry}</button>
+              <button className="outlineButton" disabled={busy} onClick={clearTransfer}>{q.pattern}</button>
+            </>}
+          </section>}
+
+        {isSender && !ticket && transfer && (transfer.status === 'WAITING_FOR_RECEIVER' || transfer.status === 'EXPIRED') &&
           <section className="surface codeBox patternPanel patternSenderPreview">
             <p className="eyebrow">{t('patternLabel')}</p>
             {!codeExpired ? <div className="patternPreviewRow">
@@ -633,7 +761,7 @@ export default function App() {
             <button type="submit" className="primary" disabled={busy || remaining === 0 || hexInput.length !== 2}>{t('verifyShortCode')}</button>
             {remaining === 0 && <p className="patternError">{t('pairingExpired')}</p>}
           </form>}
-        {!transfer && !isSender && <form className="surface patternPanel"
+        {!transfer && !isSender && method === 'pattern' && <form className="surface patternPanel"
           onSubmit={event => { event.preventDefault(); pair(); }}>
           <label className="fieldLabel">{t('enterPattern')}</label>
           <p className="patternHelp">{t('patternHelp')}</p>
@@ -684,7 +812,7 @@ export default function App() {
         <span className="muted">{t('draftSummary')}: {files.length} {t('files')} · {nonemptyTexts.length} {t('texts')} · {nonemptyCodes.length} {t('codes')}</span>
       </div>}
       {!transfer && isSender && ownDevice()}
-        {!transfer && !isSender && ownDevice()}
+        {!transfer && !isSender && method !== 'scan' && ownDevice()}
 
         {mode === 'receive' && transfer?.status === 'AVAILABLE' && <section className="surface inbox">
           <h3>{t('received')}</h3>
@@ -778,9 +906,7 @@ export default function App() {
             {files.length > 0 && <div className="sentFilesSummary">
               <p className="eyebrow">{t('filesSent')}</p>
               <ul>{files.map((file, index) => <li key={`${file.name}-${index}`}>
-                <span className="sentFileIcon" aria-hidden="true">▣</span>
-                <span className="sentFileName">{file.name}</span>
-                <small>{formatSize(file.size)}</small>
+                <LocalFile file={file} language={language}/>
               </li>)}</ul>
             </div>}
           </>}

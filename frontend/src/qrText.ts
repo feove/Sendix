@@ -1,0 +1,31 @@
+export const qrText = {
+  en: {
+    opening: 'Opening camera…', gallery: 'Choose QR image', reading: 'Reading QR code…',
+    show: 'Display QR code', scan: 'Scan QR code', pattern: 'Use pattern', back: 'Choose another method',
+    point: 'Center the sender’s QR code in the frame.', offer: 'Scan with Sendix on the receiving phone.',
+    blocked: 'Live scanning needs HTTPS and camera permission. Take a photo of the QR code or use a pattern.',
+    photo: 'Take a QR photo', invalid: 'No Sendix QR found. Try a clearer photo.',
+    rejected: 'Could not pair. Check the connection and try a fresh code.', expired: 'QR code expired.',
+    timeout: 'Scan timed out. Choose a method to try again.', retry: 'Show a new QR code', connecting: 'Connecting…',
+    device: 'Could not share device details. Try again.', again: 'Retry',
+  },
+  fr: {
+    opening: 'Ouverture de la caméra…', gallery: 'Choisir une image', reading: 'Lecture du QR code…',
+    show: 'Afficher le QR code', scan: 'Scanner un QR code', pattern: 'Utiliser un motif', back: 'Changer de méthode',
+    point: 'Centre le QR code de l’expéditeur dans le cadre.', offer: 'Scanne avec Sendix sur le téléphone qui reçoit le paquet.',
+    blocked: 'Le scan en direct nécessite HTTPS et l’accès à la caméra. Prends une photo du QR code ou utilise un motif.',
+    photo: 'Photographier le QR code', invalid: 'QR code Sendix introuvable. Essaie une photo plus nette.',
+    rejected: 'Connexion impossible. Vérifie le réseau et essaie un nouveau code.', expired: 'QR code expiré.',
+    timeout: 'Délai écoulé. Choisis une méthode pour réessayer.', retry: 'Afficher un nouveau QR code', connecting: 'Connexion…',
+    device: 'Envoi des informations de l’appareil impossible.', again: 'Réessayer',
+  },
+  'zh-CN': {
+    opening: '正在打开相机…', gallery: '选择二维码图片', reading: '正在识别二维码…',
+    show: '显示二维码', scan: '扫描二维码', pattern: '使用图案', back: '选择其他方式',
+    point: '将发送方的二维码对准扫描框。', offer: '请在接收手机上使用 Sendix 扫描。',
+    blocked: '实时扫描需要 HTTPS 和相机权限。请拍摄二维码或使用图案。', photo: '拍摄二维码',
+    invalid: '未识别到 Sendix 二维码，请重新拍摄。', rejected: '配对失败，请检查网络并使用新二维码。',
+    expired: '二维码已过期。', timeout: '扫描超时，请重新选择配对方式。', retry: '显示新二维码', connecting: '正在连接…',
+    device: '无法发送设备信息。', again: '重试',
+  },
+};

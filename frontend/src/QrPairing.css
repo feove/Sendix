@@ -1,0 +1,22 @@
+.qrPanel, .qrMethods { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.qrPanel { flex-direction: column; text-align: center; }
+.qrPanel .patternHelp { margin: 0; max-width: 38ch; }
+.qrButton { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; }
+.qrMethods > button { flex: 1 1 190px; min-height: 50px; }
+.qrOption { display: flex; justify-content: center; margin: 0 auto 16px; }
+.qrPaper { width: min(100%, 296px, 43vh); height: auto; border-radius: 14px; border: 1px solid var(--border); }
+.scanWindow { position: relative; overflow: hidden; width: min(100%, 364px, 46vh); aspect-ratio: 1; background: #091523; border-radius: 20px; }
+.scanWindow video { width: 100%; height: 100%; object-fit: cover; }
+.scanGuide { position: absolute; inset: 11%; border: 2px solid #fff; border-radius: 16px; box-shadow: 0 0 0 150px #02091e66; }
+.scanGuide i { position: absolute; left: 4%; right: 4%; height: 2px; background: #70f7ce; box-shadow: 0 0 12px #33edb9; top: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .scanGuide i { animation: scanQr 1.9s ease-in-out infinite alternate; }
+}
+@keyframes scanQr { from { top: 6%; } to { top: 94%; } }
+.qrPanel .patternWatch { width: 84px; height: 84px; flex-basis: 84px; }
+.qrPanel .patternWatchFace strong { font-size: 24px; }
+
+.scanWindow[hidden] { display: none; }
+.qrPhotoActions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.qrPhotoActions button { min-height: 44px; }
+.scanWindow.scanPending { position: absolute; pointer-events: none; width: 1px; height: 1px; opacity: 0; }

@@ -1,13 +1,7 @@
 import { useId, useMemo, useState } from 'react';
-import type { CodeSnippetDraft } from './api';
 import { translate, type Language } from './i18n';
+import { CODE_LANGUAGES, changeCode, chooseLanguage, toSubmission, type Draft } from './snippetTitles';
 import './CodeSnippet.css';
-
-export const CODE_LANGUAGES = ['python', 'java', 'bash', 'javascript', 'typescript', 'json', 'html', 'css', 'sql', 'text'] as const;
-
-export function snippetName(item: CodeSnippetDraft, index: number): string {
-  return item.title.trim() || `${item.language}-script-${index + 1}`;
-}
 
 /** Intentionally renders React text nodes (not HTML), preventing pasted scripts executing. */
 function coloredLine(line: string, language: string) {
@@ -59,31 +53,41 @@ export function CodePreview({source, language, uiLanguage = 'en'}: {source: stri
 }
 
 export default function CodeSnippetEditor({draft, index, onChange, onRemove, disabled, uiLanguage = 'en'}: {
-  draft: CodeSnippetDraft;
+  draft: Draft;
   index: number;
-  onChange: (next: CodeSnippetDraft) => void;
+  onChange: (next: Draft) => void;
   onRemove: () => void;
   disabled: boolean;
   uiLanguage?: Language;
 }) {
   return <div className="sendixCodeEditor">
-    <div className="itemHeading"><strong>{snippetName(draft, index)}</strong>
+    <div className="itemHeading"><strong className="scriptTitle">{draft.title.trim() || 'script-' + draft.number}</strong>
       <button type="button" className="removeMinus" disabled={disabled} onClick={onRemove} aria-label={`${translate(uiLanguage, 'removeSnippet')} ${index+1}`}>
         <span className="removeMinusGlyph" aria-hidden="true"/>
       </button>
     </div>
     <div className="sendixCodeOptions">
-      <input aria-label={translate(uiLanguage, 'codeTitle')} maxLength={120} value={draft.title}
-        placeholder={snippetName({...draft,title:''},index)} disabled={disabled}
-        onChange={event=>onChange({...draft,title:event.target.value})}/>
+      <label className="scriptTitleField">
+        <span className="scriptLabel">{translate(uiLanguage, 'codeTitle')}
+          {draft.due > 0 && !draft.customTitle && <span className="titleActivity" role="status">
+            <i aria-hidden="true"/>{translate(uiLanguage, 'suggesting')}
+          </span>}
+        </span>
+        <input aria-label={translate(uiLanguage, 'codeTitle')} maxLength={120} value={draft.title}
+          placeholder={'script-' + draft.number} disabled={disabled}
+          onChange={event => onChange({...draft, title: event.target.value, customTitle: true})}
+          onBlur={() => {
+            if (!draft.title.trim()) onChange({...draft, customTitle: false, title: toSubmission({...draft, due: 0}).title});
+          }}/>
+      </label>
       <select aria-label={translate(uiLanguage, 'codeLanguage')} value={draft.language} disabled={disabled}
-        onChange={event=>onChange({...draft,language:event.target.value})}>
+        onChange={event=>onChange(chooseLanguage(draft, event.target.value))}>
         {CODE_LANGUAGES.map(language=><option key={language} value={language}>{language}</option>)}
       </select>
     </div>
     <textarea className="sendixCodeTextarea" aria-label={`${translate(uiLanguage, 'codeSource')} ${index + 1}`} value={draft.code}
       placeholder={translate(uiLanguage, 'codePlaceholder')} maxLength={10000} spellCheck={false} disabled={disabled}
-      onChange={event=>onChange({...draft,code:event.target.value})}/>
+      onChange={event=>onChange(changeCode(draft, event.target.value, Date.now()))}/>
     {draft.code && <CodePreview source={draft.code} language={draft.language} uiLanguage={uiLanguage}/>}
   </div>;
 }

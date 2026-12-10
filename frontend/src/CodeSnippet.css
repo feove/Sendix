@@ -35,3 +35,20 @@
 .codeToken-string { color:#baf1c7; }
 .codeToken-comment { color:#c2cfdf; }
 .codeToken-number { color:#ffe0a0; }
+
+.sendixCodeOptions { align-items: end; }
+.scriptTitle { overflow-wrap: anywhere; min-width: 0; }
+.scriptTitleField { flex: 1 1 252px; min-width: 0; display: grid; gap: 6px; }
+.scriptTitleField input { width: 100%; }
+.scriptLabel, .titleActivity { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scriptLabel { justify-content: space-between; font-size: 12px; font-weight: 650; color: var(--muted); }
+.titleActivity { color: var(--accent); font-size: 11px; }
+.titleActivity i { width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: currentColor; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .titleActivity i { animation: suggestSpin .8s linear infinite; }
+}
+@keyframes suggestSpin { to { transform: rotate(360deg); } }
+.sendixEditorButtons button:last-child .sendixInlineIcon { width: 19px; height: 19px; vertical-align: -4px; }
+@media (max-width: 560px) {
+  .sendixCodeOptions select { flex: 1 1 100%; }
+}

@@ -28,14 +28,16 @@ checks = [
     ('Chinese translations are present', "'zh-CN': {" in i and "'en' | 'fr' | 'zh-CN'" in i),
     ('localized preview labels', "translate(uiLanguage, expanded ? 'hidePreview' : 'showPreview')" in c),
     ('code preview uses selected language', 'CodePreview source={item.code} language={item.language} uiLanguage={language}' in a),
-    ('code editor uses selected language', 'CodeSnippetEditor key={index} index={index} draft={draft} uiLanguage={language}' in a),
+    ('code editor uses selected language', 'CodeSnippetEditor key={draft.number} index={index} draft={draft} uiLanguage={language}' in a),
     ('received code filename and clipboard icon', 'm20CodeFileName' in a and 'aria-label={t(\'copyCodeSnippet\')}' in a),
     ('Information toggle preserved', 'panelInfoButton' in a),
     ('attachments remain separate from editor', 'sendixAttachmentsCard' in a),
     ('source formatting remains non-executable React text', 'coloredLine(line, language)' in c and 'dangerouslySetInnerHTML' not in c),
 ]
-for filename in ('sendix-home.png','sendix-editor.png','sendix-pattern.png','sendix-badge.png'):
+for filename in ('sendix-home.png','sendix-editor.png','sendix-pattern.png'):
     checks.append((f'README asset {filename}', (root/'docs/assets'/filename).is_file() and f'docs/assets/{filename}' in md))
+logo = '.github/sendix_logo_readme.png'
+checks.append(('README logo', (root/logo).is_file() and logo in md))
 checks.append(('README contributions', 'pull request' in md.lower() and 'fork' in md.lower()))
 for desc,passed in checks:
     print(('PASS' if passed else 'FAIL')+': '+desc)
