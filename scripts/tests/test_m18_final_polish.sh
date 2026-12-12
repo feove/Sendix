@@ -13,7 +13,7 @@ checks={
   'Information only appears after a transfer exists': '{transfer && <button type="button" className={`panelInfoButton' in app,
   'no duplicated Information action in review notice': 'className="reviewInfoLink"' not in app,
   'review safety notice remains': 'pairingReviewNotice' in app and 'reviewDevicesWarning' in app,
-  'Pause and review remains': 'pauseConfirmation' in app and 'setAutoConfirmPaused(true)' in app,
+  'Immediate confirmation alongside countdown': 'onClick={() => confirmNow(transfer.id)}' in app and 'setTimeout(() => confirmOnTimeout(id)' in app and 'pauseConfirmation' not in app,
   'expired pattern has no extra draft sentence': "{t('newCodeHint')}" not in app,
   'instructions simplified': 'patternOrderHint' not in app and 'Connect 6–9 dots. Click or drag between them.' in lang,
   'French instructions updated': 'Relie 6 à 9 points. Clique ou glisse entre eux.' in lang,

@@ -699,9 +699,9 @@ h1 {
 .autoConfirmHeading strong { font-variant-numeric:tabular-nums; }
 .autoConfirmBar { height:6px; border-radius:999px; overflow:hidden; background:var(--border); }
 .autoConfirmBar > span { display:block; height:100%; border-radius:inherit; background:var(--primary); transition:width .2s linear; }
-.autoConfirmPause { align-self:flex-start; appearance:none; background:transparent; border:0; padding:2px 0; color:var(--muted);
+.autoConfirmNow { align-self:flex-start; appearance:none; background:transparent; border:0; padding:2px 0; color:var(--muted);
   font-size:12px; text-decoration:underline; cursor:pointer; }
-.autoConfirmPause:hover { color:var(--text); }
+.autoConfirmNow:hover { color:var(--text); }
 @media (max-width:560px) {
   .patternPreviewRow { grid-template-columns:minmax(0,1fr) minmax(0,min(55vw,210px)) minmax(0,1fr); column-gap:4px; }
   .patternPreviewRow .patternWatch { width:min(74px,100%); }
@@ -715,9 +715,9 @@ h1 {
 .sendixHexInput { max-width:4.4ch; text-align:center; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
 .sendixHexPanel { text-align:center; }
 .autoConfirmPanel { gap: 12px; }
-.autoConfirmPause { position:static; align-self:flex-end; max-width:100%; white-space:normal; background:var(--surface); padding:8px 14px; border:1px solid var(--border); border-radius:9px; text-decoration:none; color:var(--text); font-weight:700; }
-.autoConfirmPause:hover { border-color:var(--primary); }
-@media (max-width:440px) { .sendixHexLayout { gap:12px; } .sendixHexPanel .patternWatch { width:75px; height:75px; } .autoConfirmPause {width:100%;} }
+.autoConfirmNow { position:static; align-self:flex-end; max-width:100%; white-space:normal; background:var(--surface); padding:8px 14px; border:1px solid var(--border); border-radius:9px; text-decoration:none; color:var(--text); font-weight:700; }
+.autoConfirmNow:hover { border-color:var(--primary); }
+@media (max-width:440px) { .sendixHexLayout { gap:12px; } .sendixHexPanel .patternWatch { width:75px; height:75px; } .autoConfirmNow {width:100%;} }
 
 .sendixHexPanel .sendixHexLayout {
   display:grid;

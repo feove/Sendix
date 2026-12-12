@@ -233,6 +233,7 @@ public class TransferService {
         }
         requireNotExpired(transfer);
         transfer.pairWith(receiverId);
+        transfer.markVerificationCodeVerified();
         return new PairResponse(transfer.getId(), transfer.getStatus());
     }
 

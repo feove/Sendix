@@ -31,7 +31,7 @@
 
 ![Sendix package editor with a Python snippet and an attached PDF](docs/assets/sendix-editor.png)
 
-**Verify the connection** — match the sender's dot pattern, then enter a sender-only two-character hex code.
+**Verify the connection** — match the sender's dot pattern to open device review.
 
 ![Sendix sender pattern and 60-second countdown](docs/assets/sendix-pattern.png)
 
@@ -54,15 +54,15 @@ Choose **Receive** on the other device. Both devices must be using the same Send
 | Method | Sender | Receiver |
 | --- | --- | --- |
 | QR code | Select **Display QR code**. Keep the code private. | Select **Scan QR code** in Sendix, allow camera access and center the code in the frame. A successful scan opens device review. |
-| Pattern | Connect 6–9 distinct dots with at least two turns and press **OK**. | Select **Use pattern**, reproduce the dots in order, then enter the two hexadecimal characters shown on the sender. |
+| Pattern | Connect 6–9 distinct dots with at least two turns and press **OK**. | Select **Use pattern**, reproduce the dots in order and press **OK**. Both devices go straight to review. |
 
-The QR code is single-use. The displayed code and scanner each have a 60-second timer. If either expires, reopen the scanner or generate a fresh code as needed. Pattern matching also lasts 60 seconds, with a fresh minute for the hexadecimal check.
+The QR code is single-use. The displayed code and scanner each have a 60-second timer. If either expires, reopen the scanner or generate a fresh code as needed. Pattern matching also lasts 60 seconds. Keep the pattern private.
 
 Live scanning requires camera permission and HTTPS or localhost. On a phone using a laptop’s HTTP network address, take a QR photo or choose an existing image before time runs out. Sendix reads it locally. If the browser reloads, you may need to select the image again. **Use pattern** works without a camera.
 
 ### 3. Review and send
 
-Check the other device using **Information**. Both devices automatically confirm after eight seconds unless paused. Use **Pause and review** for more time, then confirm manually. If the device is unexpected, leave the transfer and start again. Browser-reported details and the short code cannot establish identity.
+Check the other device using **Information**. Each device confirms automatically after eight seconds. Select **Confirm** to skip the remaining wait on that device. If the device is unexpected, leave the transfer and start again. Browser-reported details cannot establish identity.
 
 Once both sides confirm, select **Finish & Send**. Keep both pages open through the upload. On the receiver, copy text or code, preview images, download individual files or download multiple attachments as a ZIP. Save what you need before leaving the page. Completed packages expire after 24 hours by default.
 

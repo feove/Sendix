@@ -21,7 +21,7 @@ checks = [
     ('Continue does not immediately create a transfer', 'function continueToVerification()' in a and "setSendStep('verify')" in a),
     ('Edit returns without clearing draft', "onClick={() => {setSendStep('prepare'); setSenderPattern([]);" in a),
     ('M19 hex verification retained', 'verifyShortCode' in a and 'sendixHexPanel' in a),
-    ('M19 review and pause retained', 'autoConfirmPaused' in a and 'autoConfirmPause' in a),
+    ('Countdown and direct confirmation', 'confirmNow' in a and 'autoConfirmNow' in a),
     ('send animation state follows actual upload', 'm20Sending' in a and 'setSendAnimation(false)' in a),
     ('reduced motion supported', 'prefers-reduced-motion' in css),
     ('language selector includes Chinese', '<option value="zh-CN">中文</option>' in a),

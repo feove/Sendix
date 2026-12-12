@@ -21,12 +21,6 @@ echo "Transfer: $id (pair within 60 seconds; handled automatically)"
 curl -fsS -b "$TMP/recv.cookies" -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg pattern "$pattern" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" >/dev/null
-# M19: receiver must enter sender-only two-character code.
-m19_hex="$(curl -fsS -b "$TMP/send.cookies" "$BASE/api/transfers/$id" | jq -r '.code // empty')"
-[[ "$m19_hex" =~ ^[0-9A-F]{2}$ ]] || { echo "FAIL: sender-only hex challenge missing" >&2; exit 1; }
-curl -fsS -b "$TMP/recv.cookies" -H 'Content-Type: application/json' \
-  -d "$(jq -nc --arg code "$m19_hex" '{code:$code}')" \
-  "$BASE/api/transfers/$id/verify-code" >/dev/null
 curl -fsS -b "$TMP/send.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS -b "$TMP/recv.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 item="$(curl -fsS -b "$TMP/send.cookies" -F "file=@$FIXTURE" "$BASE/api/transfers/$id/files")"

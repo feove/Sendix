@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent } from 'react';
 import {
   ApiError, claimQr, createQr, isPreviewImage, completePackage, confirmTransfer, createTransfer, detectDevice, downloadAllFiles, downloadFile,
   ensureSession, getDevices, getFiles, getTexts, getCodes, getTransfer, pairTransfer, verifyShortCode,
@@ -68,7 +68,7 @@ export default function App() {
   const [deviceInfoOpen, setDeviceInfoOpen] = useState(false);
   const [wrongPatternFlash, setWrongPatternFlash] = useState(false);
   const [correctPatternFlash, setCorrectPatternFlash] = useState(false);
-  const [autoConfirmPaused, setAutoConfirmPaused] = useState(false);
+  const confirmationId = useRef<string | null>(null);
   const [autoConfirmRemaining, setAutoConfirmRemaining] = useState(AUTO_CONFIRM_SECONDS);
   const retryTimerRef = useRef<number | null>(null)
   const [texts, setTexts] = useState<string[]>([]);
@@ -218,7 +218,7 @@ export default function App() {
     }
     setWrongPatternFlash(false);
     setCorrectPatternFlash(false);
-    setAutoConfirmPaused(false);
+    confirmationId.current = null;
     setAutoConfirmRemaining(AUTO_CONFIRM_SECONDS);
     setDeviceInfoOpen(false);
     setTransfer(null);
@@ -376,12 +376,19 @@ export default function App() {
       }
     });
   }
-  function confirm() {
-    if (!transfer) return;
-    const id = transfer.id;
+  function confirmNow(id: string) {
+    // A click and the countdown can finish in the same frame.
+    if (confirmationId.current === id) return;
+    confirmationId.current = id;
     void run(async () => {
-      await confirmTransfer(id);
-      setTransfer(await getTransfer(id));
+      try {
+        await confirmTransfer(id);
+        const next = await getTransfer(id);
+        if (confirmationId.current === id) setTransfer(next);
+      } catch (error) {
+        if (confirmationId.current === id) confirmationId.current = null;
+        throw error;
+      }
     });
   }
 
@@ -417,7 +424,7 @@ export default function App() {
   const mineConfirmed = transfer ? (isSender ? transfer.senderConfirmed : transfer.receiverConfirmed) : false;
   const connected = transfer && ['WAITING_FOR_CONFIRMATION', 'TRANSFERRING', 'AVAILABLE'].includes(transfer.status);
   const canAutoConfirm = transfer?.status === 'WAITING_FOR_CONFIRMATION'
-    && !transfer.verificationRequired && !mineConfirmed && !autoConfirmPaused && Boolean(devices.sender && devices.receiver);
+    && !transfer.verificationRequired && !mineConfirmed && Boolean(devices.sender && devices.receiver);
   const remaining = transfer?.expiresAt
     ? Math.max(0, Math.ceil((Date.parse(transfer.expiresAt) - clock) / 1000)) : 0;
   const codeExpired = isSender && transfer && (
@@ -426,7 +433,8 @@ export default function App() {
     || (transfer.status === 'WAITING_FOR_CONFIRMATION' && transfer.verificationRequired && remaining === 0)
   );
 
-  // Each side separately confirms only after a visible review period.
+  const confirmOnTimeout = useEffectEvent(confirmNow);
+  // Both devices can confirm early or let the countdown finish.
   useEffect(() => {
     if (!canAutoConfirm || !transfer?.id) return;
     const id = transfer.id;
@@ -435,12 +443,7 @@ export default function App() {
       const elapsed = Math.floor((Date.now() - started) / 1000);
       setAutoConfirmRemaining(Math.max(0, AUTO_CONFIRM_SECONDS - elapsed));
     }, 200);
-    const timer = window.setTimeout(() => {
-      void run(async () => {
-        await confirmTransfer(id);
-        setTransfer(await getTransfer(id));
-      });
-    }, AUTO_CONFIRM_SECONDS * 1000);
+    const timer = window.setTimeout(() => confirmOnTimeout(id), AUTO_CONFIRM_SECONDS * 1000);
     return () => { window.clearTimeout(timer); window.clearInterval(ticker); };
   }, [canAutoConfirm, transfer?.id]); // run uses stable React state setters; read id captured above.
 
@@ -850,10 +853,10 @@ export default function App() {
           {canAutoConfirm && <div className="autoConfirmPanel" role="status" aria-live="off">
             <div className="autoConfirmHeading"><span>{t('autoConfirming')}</span><strong>{autoConfirmRemaining}s</strong></div>
             <div className="autoConfirmBar" aria-hidden="true"><span style={{ width: `${100 * (AUTO_CONFIRM_SECONDS - autoConfirmRemaining) / AUTO_CONFIRM_SECONDS}%` }}/></div>
-            <button type="button" className="autoConfirmPause" onClick={() => setAutoConfirmPaused(true)}>{t('pauseConfirmation')}</button>
+            <button type="button" className="autoConfirmNow" disabled={busy} onClick={() => confirmNow(transfer.id)}>{t('confirm')}</button>
           </div>}
           {transfer.status === 'WAITING_FOR_CONFIRMATION' && !transfer.verificationRequired && !mineConfirmed && !canAutoConfirm && <button className="primary confirmConnectionButton"
-            disabled={busy || !devices.sender || !devices.receiver} onClick={confirm}>{t('confirm')}</button>}
+            disabled={busy || !devices.sender || !devices.receiver} onClick={() => confirmNow(transfer.id)}>{t('confirm')}</button>}
           {transfer.status === 'WAITING_FOR_CONFIRMATION' && mineConfirmed && <p className="muted">{t('waitingOther')}</p>}
           {transfer.status === 'TRANSFERRING' && isSender && <p className="success">✓ {t('bothConfirmed')}</p>}
           {progress && <p className="success" role="status">{progress}</p>}

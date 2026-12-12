@@ -13,12 +13,6 @@ transfer="$(curl -fsS --max-time 30 -b "$TMP/sender" -H 'Content-Type: applicati
 id="$(jq -r '.id' <<< "$transfer")"
 curl -fsS --max-time 30 -b "$TMP/receiver" -H 'Content-Type: application/json' \
   -d "$(jq -n --arg pattern "$pattern" '{pattern:$pattern}')" "$BASE/api/transfers/pair" >/dev/null
-# M19: receiver must enter sender-only two-character code.
-m19_hex="$(curl -fsS -b "$TMP/sender" "$BASE/api/transfers/$id" | jq -r '.code // empty')"
-[[ "$m19_hex" =~ ^[0-9A-F]{2}$ ]] || { echo "FAIL: sender-only hex challenge missing" >&2; exit 1; }
-curl -fsS -b "$TMP/receiver" -H 'Content-Type: application/json' \
-  -d "$(jq -nc --arg code "$m19_hex" '{code:$code}')" \
-  "$BASE/api/transfers/$id/verify-code" >/dev/null
 curl -fsS --max-time 30 -b "$TMP/sender" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS --max-time 30 -b "$TMP/receiver" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 

@@ -33,12 +33,6 @@ echo "Pattern transfer: $ID"
 curl -fsS -b "$RECEIVER" -H 'Content-Type: application/json' \
   -d "$(jq -n --arg pattern "$PATTERN" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" | jq -e '.status == "WAITING_FOR_CONFIRMATION"' >/dev/null
-# M19: receiver must enter sender-only two-character code.
-m19_hex="$(curl -fsS -b "$SENDER" "$BASE/api/transfers/$ID" | jq -r '.code // empty')"
-[[ "$m19_hex" =~ ^[0-9A-F]{2}$ ]] || { echo "FAIL: sender-only hex challenge missing" >&2; exit 1; }
-curl -fsS -b "$RECEIVER" -H 'Content-Type: application/json' \
-  -d "$(jq -nc --arg code "$m19_hex" '{code:$code}')" \
-  "$BASE/api/transfers/$ID/verify-code" >/dev/null
 curl -fsS -b "$SENDER" -X POST "$BASE/api/transfers/$ID/confirm" > /dev/null
 curl -fsS -b "$RECEIVER" -X POST "$BASE/api/transfers/$ID/confirm" \
   | jq -e '.status == "TRANSFERRING"' > /dev/null

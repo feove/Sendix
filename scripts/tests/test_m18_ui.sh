@@ -15,7 +15,7 @@ checks={
   'red incorrect pattern still flashes 2 seconds': 'setWrongPatternFlash(true)' in app and '}, 2000);' in app and 'invalid={wrongPatternFlash}' in app,
   '8-second auto-confirm only after both device details exist': 'AUTO_CONFIRM_SECONDS = 8' in app and "transfer?.status === 'WAITING_FOR_CONFIRMATION'" in app and 'Boolean(devices.sender && devices.receiver)' in app and 'AUTO_CONFIRM_SECONDS * 1000' in app,
   'auto-confirm timer cancelled when pairing changes': 'window.clearTimeout(timer); window.clearInterval(ticker);' in app,
-  'review banner and pause option before manual confirmation': 'pairingReviewNotice' in app and 'autoConfirmPaused' in app and 'setAutoConfirmPaused(true)' in app and 'pauseConfirmation' in i18n,
+  'Immediate confirmation alongside countdown': 'onClick={() => confirmNow(transfer.id)}' in app and 'setTimeout(() => confirmOnTimeout(id)' in app and 'pauseConfirmation' not in app,
   'expired sender offers only a new-pattern button': 'makeNewPattern' in app and 'className="primary" disabled>{t(\'confirmPattern\')}' not in app,
   'circular watch replaces old countdown sentence': '<PatternWatch seconds={remaining}' in app and "{t('patternValid', remaining)}" not in app and 'patternWatchSvg' in css,
   'green SVG and numbered colored dots both present': 'success?: boolean' in grid and 'stepColors' in grid and 'patternGridSuccess' in grid,

@@ -68,12 +68,6 @@ curl -fsS --max-time 90 -b "$TMP/receiver.cookies" \
   -H 'Content-Type: application/json' \
   -d "$(jq -n --arg pattern "$pattern" '{pattern:$pattern}')" \
   "$BASE/api/transfers/pair" | jq -e '.status == "WAITING_FOR_CONFIRMATION"' >/dev/null
-# M19: receiver must enter sender-only two-character code.
-m19_hex="$(curl -fsS -b "$TMP/sender.cookies" "$BASE/api/transfers/$id" | jq -r '.code // empty')"
-[[ "$m19_hex" =~ ^[0-9A-F]{2}$ ]] || { echo "FAIL: sender-only hex challenge missing" >&2; exit 1; }
-curl -fsS -b "$TMP/receiver.cookies" -H 'Content-Type: application/json' \
-  -d "$(jq -nc --arg code "$m19_hex" '{code:$code}')" \
-  "$BASE/api/transfers/$id/verify-code" >/dev/null
 curl -fsS --max-time 90 -b "$TMP/sender.cookies" -X POST "$BASE/api/transfers/$id/confirm" >/dev/null
 curl -fsS --max-time 90 -b "$TMP/receiver.cookies" -X POST "$BASE/api/transfers/$id/confirm" \
   | jq -e '.status == "TRANSFERRING"' >/dev/null

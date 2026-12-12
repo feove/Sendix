@@ -32,7 +32,7 @@ def source():
     check('new byte[32]' in service and 'qrDigest(ticket)' in service and 'isCodeExpired()' in service, 'server-generated tickets')
     check('PESSIMISTIC_WRITE' in (backend/'repository/TransferRepository.java').read_text(), 'locking support')
     check('PatternWatch seconds={s}' in app and 'Ticket ticket=' in app, 'both countdown displays')
-    check("method === 'pattern'" in app and 'verifyShortCode(' in app, 'pattern and hex flow retained')
+    check("method === 'pattern'" in app and 'transfer.pairWith(receiverId);' in service and 'transfer.pairWith(receiverId); transfer.markVerificationCodeVerified();' in ' '.join(service.split()), 'pattern and QR both skip the extra code')
 
 class Client:
     def __init__(self):

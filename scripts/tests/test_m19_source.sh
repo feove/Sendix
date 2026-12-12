@@ -10,7 +10,7 @@ checks={
 'backend/src/main/resources/db/migration/V14__hex_verification_and_code_snippets.sql':['verification_code_verified',"'CODE'"],
 'frontend/src/App.tsx':['verifyShortCode(id, hexInput','verifyShortCode','CodeSnippetEditor','preflightImages','sendixHexPanel','uploadCodes'],
 'frontend/src/CodeSnippet.tsx':['CodePreview','sendixCodeLineNumber'],
-'frontend/src/App.css':['sendixHexLayout','autoConfirmPause'],
+'frontend/src/App.css':['sendixHexLayout','autoConfirmNow'],
 'README.md':['.github/sendix_logo_readme.png','docs/assets/sendix-home.png'],
 }
 failed=[]
