@@ -35,15 +35,31 @@ async function checked(path: string, options: RequestInit = {}): Promise<Respons
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   return (await checked(path, options)).json() as Promise<T>;
 }
+async function connect(): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const signal = AbortSignal.timeout(15000);
+      const response = await checked('/sessions/me', { signal, cache: 'no-store' })
+        .catch(error => {
+          if (error instanceof ApiError && error.status === 401) {
+            return checked('/sessions', { method: 'POST', signal });
+          }
+          throw error;
+        });
+      // A sleeping host can return an HTML interstitial with status 200.
+      if (!(await response.json())?.id) throw new Error('Missing session');
+      return;
+    } catch (error) {
+      if (attempt >= 6 || (error instanceof ApiError && error.status < 500)) throw error;
+      await new Promise(resolve => setTimeout(resolve, Math.min(10000, 2000 * 2 ** attempt)));
+    }
+  }
+}
+
 let sessionInitialization: Promise<void> | null = null;
 export function ensureSession(): Promise<void> {
   if (!sessionInitialization) {
-    sessionInitialization = (async () => {
-      const check = await fetch('/api/sessions/me', { credentials: 'same-origin' });
-      if (check.ok) return;
-      if (check.status !== 401) throw new Error(`Session check failed: HTTP ${check.status}`);
-      await api('/sessions', { method: 'POST' });
-    })().catch((error: unknown) => { sessionInitialization = null; throw error; });
+    sessionInitialization = connect().catch((error: unknown) => { sessionInitialization = null; throw error; });
   }
   return sessionInitialization;
 }

@@ -34,5 +34,9 @@ services:
         sync: false
       - key: R2_SECRET_ACCESS_KEY
         sync: false
+      - key: SENDIX_CLEANUP_INTERVAL_MS
+        value: "1800000"
+      - key: SENDIX_ORPHAN_INTERVAL_MS
+        value: "21600000"
       - key: JAVA_TOOL_OPTIONS
-        value: -XX:MaxRAMPercentage=50.0 -Dspring.jpa.open-in-view=false -Dspring.jpa.show-sql=false
+        value: -XX:TieredStopAtLevel=1 -XX:MaxRAMPercentage=50.0 -Dspring.jpa.open-in-view=false -Dspring.jpa.show-sql=false

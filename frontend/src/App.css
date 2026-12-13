@@ -815,3 +815,4 @@ h1 {
   .headerTools { gap: 3px; }
   .headerTools .m20LocaleSelect { width: 57px; }
 }
+.sessionNotice { text-align: center; margin-bottom: 20px; color: var(--label); font-size: 14px; }

@@ -3,6 +3,7 @@ export type Language = 'en' | 'fr' | 'zh-CN';
 export const translations: Record<Language, Record<string, string>> = {
   en: {
     title: 'Sendix — Share files between your devices',
+    warming: 'Connecting to Sendix. You can prepare a package now', retryConnection: 'Connection failed. Retry',
     connected: 'Connected', connecting: 'Connecting…', language: 'Language',
     light: 'Light theme', dark: 'Dark theme', back: 'Back to home',
     tagline: 'made by feove',
@@ -75,6 +76,7 @@ export const translations: Record<Language, Record<string, string>> = {
   },
   fr: {
     title: 'Sendix — Partage de fichiers entre appareils',
+    warming: 'Connexion à Sendix. Vous pouvez déjà préparer un envoi', retryConnection: 'Connexion impossible. Réessayer',
     connected: 'Connecté', connecting: 'Connexion…', language: 'Langue',
     light: 'Thème clair', dark: 'Thème sombre', back: 'Retour à l’accueil',
     tagline: 'made by feove',
@@ -148,6 +150,7 @@ export const translations: Record<Language, Record<string, string>> = {
   'zh-CN': {
     title: "Sendix — 跨设备分享文件",
     connected: "已连接服务器",
+    warming: '正在连接 Sendix，你可以先准备发送内容', retryConnection: '连接失败，点击重试',
     connecting: "正在连接…",
     language: "语言",
     light: "浅色主题",

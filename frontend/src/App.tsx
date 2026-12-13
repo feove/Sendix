@@ -60,6 +60,8 @@ export default function App() {
   const [mode, setMode] = useState<Mode>(resume ? 'receive' : 'home');
   const [sendStep, setSendStep] = useState<'prepare' | 'verify'>('prepare');
   const [sendAnimation, setSendAnimation] = useState(false);
+  const [connectionFailed, setConnectionFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [devices, setDevices] = useState<DevicePair>(emptyPair);
@@ -107,9 +109,9 @@ export default function App() {
     let active = true;
     ensureSession()
       .then(() => { if (active) setReady(true); })
-      .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Backend unavailable'); });
+      .catch(() => { if (active) setConnectionFailed(true); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     try { localStorage.setItem('sendix-language', language); } catch { /* Storage is optional */ }
@@ -615,15 +617,21 @@ export default function App() {
       <div role="alert" className="error topError">{error}<button className="dismiss" onClick={() => setError('')} aria-label="Dismiss">×</button></div>
     </div>}
     <main className="main">
+      {!ready && <div className="sessionNotice" role="status">
+        {connectionFailed ? <button className="outlineButton" onClick={() => {
+          setConnectionFailed(false);
+          setAttempt(value => value + 1);
+        }}>{t('retryConnection')}</button> : <>{t('warming')} <WaitingDots/></>}
+      </div>}
       {mode === 'home' ? <section className="hero">
         <span className="heroBadge"><img src="/sendix-symbol.png" alt="Sendix logo" className="heroMark"/></span>
         <p className="eyebrow m20Signature"><em>By Feove</em></p>
         <h1>{t('heroOne')}<br/><em>{t('heroTwo')}</em><span className="heroSpinner" aria-hidden="true"/></h1>
         <div className="choices">
-          <button className="choice" disabled={!ready} onClick={() => { clearTransfer(); setSendStep('prepare'); setMode('send'); }}>
+          <button className="choice" onClick={() => { clearTransfer(); setSendStep('prepare'); setMode('send'); }}>
             <span className="choiceIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 16V3m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><strong>{t('send')}</strong>
           </button>
-          <button className="choice" disabled={!ready} onClick={() => { clearTransfer(); setMode('receive'); }}>
+          <button className="choice" onClick={() => { clearTransfer(); setMode('receive'); }}>
             <span className="choiceIcon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v13m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span><strong>{t('receive')}</strong>
           </button>
         </div>
@@ -653,7 +661,6 @@ export default function App() {
           <div><strong>{t('pairingImportant')}</strong><span>{t('reviewDevicesWarning')}</span></div>
         </aside>}
 
-        {!isSender && !transfer && method === 'scan' && !ready && <p role="status">{error || q.connecting}</p>}
         {qrMessage && <p role="status" className="muted">{q[qrMessage]}</p>}
         {deviceRetry && transfer && <div className="surface qrMethods" role="alert">
           {q.device}
@@ -767,7 +774,7 @@ export default function App() {
         <p className="m20PrepareHint">{t('prepareDescription')}</p>
         {editor()}
         <div className="m20ContinueRow"><button className="primary m20ContinueButton"
-          type="button" disabled={busy || !ready || !canSend || invalidText}
+          type="button" disabled={busy || !canSend || invalidText}
           onClick={continueToVerification}>{t('continueVerification')} <span aria-hidden="true">→</span></button></div>
       </>}
       {!transfer && isSender && sendStep === 'verify' && <div className="m20EditRow">
