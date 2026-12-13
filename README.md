@@ -19,7 +19,7 @@
   ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)
 </div>
 
-**Live demo:** [sendix-svif.onrender.com](https://sendix-svif.onrender.com/).
+**Live demo:** [sendix-svif.onrender.com](https://sendix.leo-sibour.workers.dev)
 
 ## Screenshots
 
