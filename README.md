@@ -6,7 +6,7 @@
   # Sendix
   **A simpler way to share text, code and files between devices.**
 
-  [**Open Sendix**](https://sendix-svif.onrender.com/) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Contribute](#contributing)
+  [**Open Sendix**](https://sendix.leo-sibour.workers.dev/) · [How it works](#how-it-works) · [Run locally](#run-locally) · [Contribute](#contributing)
 
   [![Stars](https://img.shields.io/github/stars/feove/Sendix?style=flat-square&logo=github)](https://github.com/feove/Sendix/stargazers)
   [![Forks](https://img.shields.io/github/forks/feove/Sendix?style=flat-square&logo=github)](https://github.com/feove/Sendix/forks)
