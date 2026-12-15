@@ -19,7 +19,7 @@
   ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)
 </div>
 
-**Live demo:** [sendix-svif.onrender.com](https://sendix.leo-sibour.workers.dev)
+**Live demo:** [https://sendix.leo-sibour.workers.dev/](https://sendix.leo-sibour.workers.dev)
 
 ## Screenshots
 
@@ -37,7 +37,7 @@
 
 ## How it works
 
-Open [Sendix](https://sendix-svif.onrender.com/) on both devices. Use a separate browser profile or private window if you are testing on one computer. Two tabs that share a session cannot pair.
+Open [Sendix](https://sendix.leo-sibour.workers.dev/) on both devices. Use a separate browser profile or private window if you are testing on one computer. Two tabs that share a session cannot pair.
 
 ### 1. Prepare a package
 
